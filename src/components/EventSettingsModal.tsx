@@ -26,7 +26,7 @@ import { updateEvent, createEvent, deleteEvent, changeAdminPassword, uploadImage
 const QUICK_COVER_PRESETS = [
   {
     name: 'Convite Oficial da Lorena (Principal)',
-    url: 'https://i.ibb.co/ksBFdWSv/eeese.png'
+    url: 'https://i.ibb.co/TMPmhB8c/chatgpt-12.png'
   },
   {
     name: 'Arte Lorena 99x210mm',
@@ -38,7 +38,7 @@ const QUICK_COVER_PRESETS = [
   }
 ];
 
-export const DEFAULT_EVENT_ADDRESS = 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
+export const DEFAULT_EVENT_ADDRESS = 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos';
 
 interface Props {
   isOpen: boolean;

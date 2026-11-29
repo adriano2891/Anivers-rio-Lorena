@@ -181,7 +181,7 @@ export async function generateInteractivePdf(options: GeneratePdfOptions): Promi
       name: 'Como Chegar (Maps)',
       actionType: 'google_maps',
       targetUrl: `https://maps.google.com/?q=${encodeURIComponent(
-        event.address || 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos'
+        event.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos'
       )}`,
       openInNewTab: true,
       x: 15,

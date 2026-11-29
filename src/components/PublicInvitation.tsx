@@ -384,8 +384,8 @@ export const PublicInvitation: React.FC<Props> = ({
                 date: '2027-01-09',
                 time: '17h',
                 location: 'Condomínio PIN Internacional Guarulhos',
-                address: 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos',
-                bannerUrl: '/covers/default-cover.png',
+                address: 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos',
+                bannerUrl: 'https://i.ibb.co/TMPmhB8c/chatgpt-12.png',
                 videoUrl: '/assets/aistudio/Lorena2027_de34466c.mp4',
                 presentationText: 'Bem-vindo ao Aniversário da Lorena! Confirme sua presença abaixo.',
                 requireJanitor: false,
@@ -400,21 +400,21 @@ export const PublicInvitation: React.FC<Props> = ({
                     actionType: 'confirm_rsvp',
                     targetUrl: '#formulario',
                     openInNewTab: false,
-                    x: 9.2,
-                    y: 70.5,
-                    width: 39.4,
-                    height: 7.1
+                    x: 12.5,
+                    y: 82.3,
+                    width: 36.5,
+                    height: 7.4
                   },
                   {
                     id: 'hs-2',
                     name: 'Saber Como Chegar',
                     actionType: 'google_maps',
-                    targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos'),
+                    targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos'),
                     openInNewTab: true,
-                    x: 51.4,
-                    y: 70.5,
-                    width: 39.4,
-                    height: 7.1
+                    x: 51.2,
+                    y: 82.3,
+                    width: 36.5,
+                    height: 7.4
                   }
                 ],
                 createdAt: '2026-08-28T02:43:42.858Z',
@@ -784,7 +784,7 @@ export const PublicInvitation: React.FC<Props> = ({
             name: 'Como Chegar (Maps)',
             actionType: 'google_maps' as const,
             targetUrl: `https://maps.google.com/?q=${encodeURIComponent(
-              event?.address || 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos'
+              event?.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos'
             )}`,
             openInNewTab: true,
             x: 15,
@@ -1055,7 +1055,7 @@ export const PublicInvitation: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        const addrText = event?.address || 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
+                        const addrText = event?.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos';
                         const query = event?.location && !addrText.includes(event.location) ? `${event.location}, ${addrText}` : addrText;
                         const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(query)}`;
                         window.open(mapsUrl, '_blank', 'noopener,noreferrer');
@@ -1149,7 +1149,7 @@ export const PublicInvitation: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => {
-                const addrText = event?.address || 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
+                const addrText = event?.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos';
                 const query = event?.location && !addrText.includes(event.location) ? `${event.location}, ${addrText}` : addrText;
                 const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(query)}`;
                 window.open(mapsUrl, '_blank', 'noopener,noreferrer');

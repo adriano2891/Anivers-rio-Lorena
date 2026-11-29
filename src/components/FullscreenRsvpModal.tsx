@@ -270,7 +270,7 @@ export const FullscreenRsvpModal: React.FC<FullscreenRsvpModalProps> = ({
       // Venue Footer
       const passAddress =
         event?.address ||
-        'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
+        'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos';
       const passVenue =
         event?.location && !passAddress.includes(event.location)
           ? `${event.location} • ${passAddress}`
@@ -548,7 +548,7 @@ export const FullscreenRsvpModal: React.FC<FullscreenRsvpModalProps> = ({
                       {(() => {
                         const addr =
                           event?.address ||
-                          'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
+                          'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos';
                         return event?.location && !addr.includes(event.location)
                           ? `${event.location} • ${addr}`
                           : addr;
@@ -565,7 +565,7 @@ export const FullscreenRsvpModal: React.FC<FullscreenRsvpModalProps> = ({
                   onClick={() => {
                     const addr =
                       event?.address ||
-                      'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
+                      'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos';
                     const query =
                       event?.location && !addr.includes(event.location)
                         ? `${event.location}, ${addr}`
@@ -676,7 +676,7 @@ export const FullscreenRsvpModal: React.FC<FullscreenRsvpModalProps> = ({
                     {(() => {
                       const addr =
                         event?.address ||
-                        'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
+                        'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos';
                       return event?.location && !addr.includes(event.location)
                         ? `${addr} • ${event.location}`
                         : addr;

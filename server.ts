@@ -114,8 +114,8 @@ function getInitialData(): DatabaseSchema {
     date: '2027-01-09',
     time: '17h',
     location: 'Condomínio PIN Internacional Guarulhos',
-    address: 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos',
-    bannerUrl: '/covers/default-cover.png',
+    address: 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos',
+    bannerUrl: 'https://i.ibb.co/TMPmhB8c/chatgpt-12.png',
     videoUrl: '/assets/aistudio/Lorena2027_de34466c.mp4',
     logoUrl: 'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=300&q=80',
     presentationText: 'Bem-vindo ao Aniversário da Lorena! Assista ao vídeo e confirme sua presença.',
@@ -133,21 +133,21 @@ function getInitialData(): DatabaseSchema {
         actionType: 'confirm_rsvp',
         targetUrl: '#formulario',
         openInNewTab: false,
-        x: 10.5,
-        y: 85.5,
-        width: 37.0,
-        height: 5.8
+        x: 12.5,
+        y: 82.3,
+        width: 36.5,
+        height: 7.4
       },
       {
         id: 'hs-2',
         name: 'Saber Como Chegar',
         actionType: 'google_maps',
-        targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos'),
+        targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos'),
         openInNewTab: true,
-        x: 52.5,
-        y: 85.5,
-        width: 37.0,
-        height: 5.8
+        x: 51.2,
+        y: 82.3,
+        width: 36.5,
+        height: 7.4
       }
     ],
     whatsappTemplates: { ...defaultTemplates },
@@ -477,6 +477,25 @@ function loadDatabase(): DatabaseSchema {
           ev.bannerUrl = persistBase64Image(ev.bannerUrl, 'cover');
           migrated = true;
         }
+        if (
+          !ev.bannerUrl ||
+          ev.bannerUrl === 'https://i.ibb.co/ksBFdWSv/eeese.png' ||
+          ev.bannerUrl === '/covers/default-cover.png'
+        ) {
+          ev.bannerUrl = 'https://i.ibb.co/TMPmhB8c/chatgpt-12.png';
+          if (ev.coverHotspots && Array.isArray(ev.coverHotspots)) {
+            ev.coverHotspots = ev.coverHotspots.map((hs) => {
+              if (hs.id === 'hs-1') {
+                return { ...hs, x: 12.5, y: 82.3, width: 36.5, height: 7.4 };
+              }
+              if (hs.id === 'hs-2') {
+                return { ...hs, x: 51.2, y: 82.3, width: 36.5, height: 7.4 };
+              }
+              return hs;
+            });
+          }
+          migrated = true;
+        }
         if (ev.logoUrl && ev.logoUrl.startsWith('data:image')) {
           ev.logoUrl = persistBase64Image(ev.logoUrl, 'logo');
           migrated = true;
@@ -506,9 +525,11 @@ function loadDatabase(): DatabaseSchema {
         }
         if (
           ev.address &&
-          (ev.address.includes('Rua Cachoeira') || ev.address === 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos')
+          (ev.address.includes('Rua Cachoeira') ||
+            ev.address === 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos' ||
+            ev.address === 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos')
         ) {
-          ev.address = 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
+          ev.address = 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos';
           if (ev.coverHotspots && Array.isArray(ev.coverHotspots)) {
             ev.coverHotspots = ev.coverHotspots.map((hs) => {
               if (hs.actionType === 'google_maps') {
@@ -2038,7 +2059,7 @@ function generateOgSvg(params: {
   const desc = params.shareDescription || 'Convite Especial - Aniversário da Lorena. Confirme sua presença.';
   const dateFormatted = params.dateStr ? formatDateDisplay(params.dateStr) : '09 de Janeiro de 2027';
   const timeFormatted = params.timeStr || '17h';
-  const location = params.locationStr || 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
+  const location = params.locationStr || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos';
   const isPersonalized = !!params.condoName;
 
   const escapeXml = (unsafe: string) =>
