@@ -33,6 +33,7 @@ if (!fs.existsSync(UPLOADS_DIR)) {
 
 // Serve uploaded static assets directly with permanent URL access
 app.use('/uploads', express.static(UPLOADS_DIR));
+app.use(express.static(path.join(process.cwd(), 'public')));
 
 // Dedicated covers static handler with explicit media streaming headers
 app.get('/covers/:file', (req, res, next) => {
@@ -112,10 +113,10 @@ function getInitialData(): DatabaseSchema {
     title: 'Aniversário da Lorena',
     date: '2027-01-10',
     time: 'A partir das 16h',
-    location: 'Salão Happy Day Kids',
-    address: 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos',
+    location: 'Condomínio PIN Internacional Guarulhos',
+    address: 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos',
     bannerUrl: '/covers/default-cover.png',
-    videoUrl: 'https://drive.google.com/file/d/1-dC_G2Ir9rOsg__atp_mVhLdew1I6DAL/view?usp=sharing',
+    videoUrl: '/assets/aistudio/Lorena2027_de34466c.mp4',
     logoUrl: 'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=300&q=80',
     presentationText: 'Bem-vindo ao Aniversário da Lorena! Assista ao vídeo e confirme sua presença.',
     shareTitle: 'Aniversário da Lorena (9 Anos) | Convite Especial',
@@ -141,7 +142,7 @@ function getInitialData(): DatabaseSchema {
         id: 'hs-2',
         name: 'Saber Como Chegar',
         actionType: 'google_maps',
-        targetUrl: 'https://maps.google.com/?q=Sal%C3%A3o%20Happy%20Day%20Kids%2C%20Rua%20Cachoeira%2C%20n%C2%BA%2034%2C%20Jardim%20Rosa%20de%20Fran%C3%A7a%2C%20Guarulhos',
+        targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Condomínio PIN Internacional Guarulhos, Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'),
         openInNewTab: true,
         x: 52.5,
         y: 85.5,
@@ -480,14 +481,27 @@ function loadDatabase(): DatabaseSchema {
           ev.logoUrl = persistBase64Image(ev.logoUrl, 'logo');
           migrated = true;
         }
-        if (ev.address && (ev.address.includes('3 andar') || !ev.address.includes('3º andar'))) {
-          ev.address = ev.address.replace('3 andar', '3º andar').replace('Consolação-São Paulo', 'Consolação - São Paulo');
+        if (
+          !ev.videoUrl ||
+          ev.videoUrl.includes('1-dC_G2Ir9rOsg__atp_mVhLdew1I6DAL') ||
+          ev.videoUrl === '/covers/convite-lorena.mp4'
+        ) {
+          ev.videoUrl = '/assets/aistudio/Lorena2027_de34466c.mp4';
+          migrated = true;
+        }
+        if (ev.location === 'Salão Happy Day Kids') {
+          ev.location = 'Condomínio PIN Internacional Guarulhos';
+          migrated = true;
+        }
+        if (ev.address && ev.address.includes('Rua Cachoeira')) {
+          ev.address = 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos';
           if (ev.coverHotspots && Array.isArray(ev.coverHotspots)) {
+            const fullQuery = `${ev.location ? ev.location + ', ' : ''}${ev.address}`;
             ev.coverHotspots = ev.coverHotspots.map((hs) => {
               if (hs.actionType === 'google_maps') {
                 return {
                   ...hs,
-                  targetUrl: `https://maps.google.com/?q=${encodeURIComponent(ev.address)}`
+                  targetUrl: `https://maps.google.com/?q=${encodeURIComponent(fullQuery)}`
                 };
               }
               return hs;
@@ -496,9 +510,15 @@ function loadDatabase(): DatabaseSchema {
           migrated = true;
         }
       }
+      for (const inv of db.invitations) {
+        if (!inv.checkInCode) {
+          inv.checkInCode = `CHK-${inv.code}`;
+          migrated = true;
+        }
+      }
       if (migrated) {
         saveDatabase();
-        console.log('[DB] Migrated existing base64 images and event address to 3º andar.');
+        console.log('[DB] Migrated existing base64 images and checkInCodes.');
       }
       return db;
     }
@@ -792,6 +812,7 @@ app.post('/api/events/:id/public-register', (req, res) => {
     existingInv.specialNeeds = specialNeeds ? specialNeeds.trim() : (existingInv.specialNeeds || '');
     existingInv.whatsapp = phone;
     existingInv.attendeeRole = role;
+    if (!existingInv.checkInCode) existingInv.checkInCode = `CHK-${existingInv.code}`;
     existingInv.status = 'confirmed';
     existingInv.confirmedAt = now;
     existingInv.declinedAt = null;
@@ -840,6 +861,7 @@ app.post('/api/events/:id/public-register', (req, res) => {
   const newInvitation: Invitation = {
     id: `inv-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
     code,
+    checkInCode: `CHK-${code}`,
     eventId,
     responsibleName: resp,
     familyOrGroup: fam,
@@ -1118,6 +1140,7 @@ app.post('/api/events/:id/invitations', (req, res) => {
   const newInvitation: Invitation = {
     id: `inv-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
     code,
+    checkInCode: `CHK-${code}`,
     eventId,
     responsibleName: resp,
     familyOrGroup: fam || resp,
@@ -1192,6 +1215,7 @@ app.post('/api/events/:id/invitations/batch', (req, res) => {
     const newInv: Invitation = {
       id: `inv-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       code,
+      checkInCode: `CHK-${code}`,
       eventId,
       responsibleName: resp,
       familyOrGroup: fam || resp,
@@ -1398,6 +1422,7 @@ app.post('/api/invitations/by-code/:code/rsvp', (req, res) => {
     invitation.adultsCount = adults;
     invitation.childrenCount = children;
     invitation.participantCount = participantCount;
+    if (!invitation.checkInCode) invitation.checkInCode = `CHK-${invitation.code}`;
     invitation.status = 'confirmed';
     invitation.confirmedAt = now;
     invitation.declinedAt = null;
@@ -1514,7 +1539,301 @@ app.put('/api/invitations/:id', (req, res) => {
   res.json(updated);
 });
 
-// ADMIN: Check-In with Partial Support
+// CHECK-IN SUITE: Parse Scanned QR Code, Ticket URL or Raw Input
+function parseScannedCode(raw: string): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+
+  // If it's a URL like https://.../checkin?ticket=XYZ or /convite/XYZ
+  try {
+    if (trimmed.includes('://') || trimmed.startsWith('/') || trimmed.startsWith('http')) {
+      const url = new URL(trimmed.startsWith('/') ? `http://localhost${trimmed}` : trimmed);
+      const ticketParam = url.searchParams.get('ticket') || url.searchParams.get('c') || url.searchParams.get('code') || url.searchParams.get('t');
+      if (ticketParam) return ticketParam.trim();
+      const pathParts = url.pathname.split('/').filter(Boolean);
+      if (pathParts.length > 0) {
+        const lastPart = pathParts[pathParts.length - 1];
+        if (lastPart !== 'checkin' && lastPart !== 'check-in') {
+          return lastPart.trim();
+        }
+      }
+    }
+  } catch {}
+
+  // If it's JSON: {"ticket":"...","code":"..."}
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      return (parsed.ticket || parsed.k || parsed.code || parsed.c || '').trim();
+    } catch {}
+  }
+
+  // Raw code like "CHK-XYZ" or "#XYZ"
+  return trimmed.replace(/^#/, '').trim();
+}
+
+// CHECK-IN: Verify QR Code or Ticket Code
+app.post('/api/checkin/verify', (req, res) => {
+  const { code } = req.body || {};
+  if (!code) {
+    return res.status(400).json({ success: false, error: 'Código de check-in não fornecido.' });
+  }
+
+  const rawClean = parseScannedCode(String(code));
+  const upper = rawClean.toUpperCase();
+
+  // Match by checkInCode, code, id or partial
+  const inv = db.invitations.find((i) => {
+    if (i.checkInCode && i.checkInCode.toUpperCase() === upper) return true;
+    if (i.code && i.code.toUpperCase() === upper) return true;
+    if (i.id && i.id.toUpperCase() === upper) return true;
+    if (upper.startsWith('CHK-') && i.code && i.code.toUpperCase() === upper.replace('CHK-', '')) return true;
+    if (i.checkInCode && `CHK-${i.code.toUpperCase()}` === upper) return true;
+    return false;
+  });
+
+  if (!inv) {
+    return res.status(404).json({
+      success: false,
+      error: `Código "${rawClean}" não localizado. Verifique o QR Code ou faça a busca pelo nome do responsável.`
+    });
+  }
+
+  const event = db.events.find((e) => e.id === inv.eventId) || db.events[0];
+  const isConfirmed = inv.status === 'confirmed' || inv.status === 'checked_in';
+  const isDeclined = inv.status === 'declined';
+  const isAlreadyCheckedIn = inv.status === 'checked_in';
+
+  const respName = inv.responsibleName || inv.managerName || 'Responsável';
+  const checkedInList = Array.isArray(inv.checkedInGuests) ? inv.checkedInGuests : [];
+
+  const attendees: { id: string; name: string; age?: string; isResponsible: boolean; checkedIn: boolean }[] = [];
+
+  attendees.push({
+    id: 'resp',
+    name: respName,
+    isResponsible: true,
+    checkedIn: isAlreadyCheckedIn ? (checkedInList.length === 0 || checkedInList.includes(respName)) : true
+  });
+
+  if (Array.isArray(inv.guestsList) && inv.guestsList.length > 0) {
+    inv.guestsList.forEach((g, idx) => {
+      const gName = (g.name || '').trim();
+      if (gName) {
+        attendees.push({
+          id: g.id || `g-${idx}`,
+          name: gName,
+          age: g.age,
+          isResponsible: false,
+          checkedIn: isAlreadyCheckedIn ? (checkedInList.length === 0 || checkedInList.includes(gName)) : true
+        });
+      }
+    });
+  } else if (inv.guestsNames) {
+    const rawNames = inv.guestsNames.split(',').map((s) => s.trim()).filter(Boolean);
+    rawNames.forEach((n, idx) => {
+      if (n.toLowerCase() !== respName.toLowerCase()) {
+        attendees.push({
+          id: `raw-${idx}`,
+          name: n,
+          isResponsible: false,
+          checkedIn: isAlreadyCheckedIn ? (checkedInList.length === 0 || checkedInList.includes(n)) : true
+        });
+      }
+    });
+  }
+
+  let warning: string | null = null;
+  if (!isConfirmed) {
+    warning = isDeclined
+      ? 'Atenção: Este convite foi marcado como "Não comparecerá".'
+      : 'Atenção: Este convite ainda não teve presença confirmada no formulário.';
+  } else if (isAlreadyCheckedIn) {
+    const timeDisplay = inv.checkedInAt ? new Date(inv.checkedInAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+    const dateDisplay = inv.checkedInAt ? new Date(inv.checkedInAt).toLocaleDateString('pt-BR') : '';
+    warning = `Atenção: Este QR Code já foi utilizado em ${dateDisplay} às ${timeDisplay} (${inv.checkedInCount || 1} pessoas).`;
+  }
+
+  return res.json({
+    success: true,
+    invitation: inv,
+    event,
+    isConfirmed,
+    isDeclined,
+    isAlreadyCheckedIn,
+    checkedInAt: inv.checkedInAt,
+    checkedInCount: inv.checkedInCount,
+    checkedInGuests: inv.checkedInGuests || [],
+    checkedInBy: inv.checkedInBy,
+    attendees,
+    warning
+  });
+});
+
+// CHECK-IN: Confirm Attendance with granular guest selection & timestamp
+app.post('/api/checkin/confirm', (req, res) => {
+  const { invitationId, checkedInCount, checkedInGuests, staffName, force } = req.body || {};
+  if (!invitationId) {
+    return res.status(400).json({ success: false, error: 'ID ou código do convite é obrigatório.' });
+  }
+
+  const invitationIndex = db.invitations.findIndex(
+    (i) => i.id === invitationId || i.code === invitationId || i.checkInCode === invitationId
+  );
+  if (invitationIndex === -1) {
+    return res.status(404).json({ success: false, error: 'Convite não encontrado.' });
+  }
+
+  const inv = db.invitations[invitationIndex];
+  const now = new Date().toISOString();
+
+  // If already checked in and not explicitly forced / editing
+  if (inv.status === 'checked_in' && !force && checkedInCount === undefined && !checkedInGuests) {
+    return res.status(409).json({
+      success: false,
+      error: 'Entrada já registrada anteriormente.',
+      alreadyCheckedIn: true,
+      invitation: inv
+    });
+  }
+
+  const guestsList = Array.isArray(checkedInGuests) ? checkedInGuests.filter(Boolean) : [];
+  const count = checkedInCount !== undefined
+    ? Math.max(1, Number(checkedInCount))
+    : guestsList.length > 0
+    ? guestsList.length
+    : (inv.participantCount || 1);
+
+  const staff = (staffName || 'Equipe de Recepção').trim();
+
+  inv.status = 'checked_in';
+  inv.checkedInAt = now;
+  inv.checkedInCount = count;
+  inv.checkedInGuests = guestsList;
+  inv.checkedInBy = staff;
+  inv.updatedAt = now;
+
+  const resp = inv.responsibleName || inv.managerName || 'Convidado';
+  const fam = inv.familyOrGroup || inv.condoName || resp;
+  const isPartial = count < (inv.participantCount || 1);
+
+  const guestsDesc = guestsList.length > 0 ? guestsList.join(', ') : `${count} pessoas`;
+  const desc = isPartial
+    ? `Check-in parcial registrado por ${staff}: ${count} de ${inv.participantCount} presentes (${guestsDesc})`
+    : `Check-in completo registrado por ${staff}: ${count} pessoas presentes (${guestsDesc})`;
+
+  inv.history.push({
+    id: `h-${Date.now()}`,
+    timestamp: now,
+    type: 'checked_in',
+    description: desc
+  });
+
+  const notif: NotificationItem = {
+    id: `notif-${Date.now()}`,
+    eventId: inv.eventId,
+    title: 'Entrada Registrada na Recepção',
+    message: `${fam} (${resp}): ${count} pessoas entraram na festa.`,
+    timestamp: now,
+    type: 'check_in',
+    invitationCode: inv.code,
+    read: false
+  };
+  db.notifications.unshift(notif);
+  if (db.notifications.length > 100) db.notifications.pop();
+
+  db.invitations[invitationIndex] = inv;
+  saveDatabase();
+
+  broadcastSSE('invitation_checkin', inv);
+  return res.json({
+    success: true,
+    invitation: inv,
+    message: `Entrada de ${resp} confirmada com sucesso (${count} presentes)!`
+  });
+});
+
+// CHECK-IN: Undo Attendance
+app.post('/api/checkin/undo', (req, res) => {
+  const { invitationId, staffName } = req.body || {};
+  const invitationIndex = db.invitations.findIndex(
+    (i) => i.id === invitationId || i.code === invitationId || i.checkInCode === invitationId
+  );
+  if (invitationIndex === -1) {
+    return res.status(404).json({ success: false, error: 'Convite não encontrado.' });
+  }
+
+  const inv = db.invitations[invitationIndex];
+  const now = new Date().toISOString();
+  const staff = (staffName || 'Equipe de Recepção').trim();
+
+  inv.status = 'confirmed';
+  inv.checkedInAt = null;
+  inv.checkedInCount = 0;
+  inv.checkedInGuests = [];
+  inv.checkedInBy = undefined;
+  inv.updatedAt = now;
+
+  inv.history.push({
+    id: `h-${Date.now()}`,
+    timestamp: now,
+    type: 'checkin_undone',
+    description: `Check-in cancelado por ${staff}`
+  });
+
+  db.invitations[invitationIndex] = inv;
+  saveDatabase();
+
+  broadcastSSE('invitation_checkin', inv);
+  return res.json({
+    success: true,
+    invitation: inv,
+    message: 'Check-in desfeito com sucesso.'
+  });
+});
+
+// CHECK-IN: Manual Search
+app.get('/api/checkin/search', (req, res) => {
+  const query = String(req.query.q || '').toLowerCase().trim();
+  const eventId = req.query.eventId as string;
+
+  let list = db.invitations;
+  if (eventId) {
+    list = list.filter((i) => i.eventId === eventId);
+  }
+
+  if (!query) {
+    // Return confirmed & checked-in guests
+    return res.json(
+      list
+        .filter((i) => i.status === 'confirmed' || i.status === 'checked_in')
+        .slice(0, 50)
+    );
+  }
+
+  const cleanQ = query.replace(/\D/g, '');
+  const filtered = list.filter((inv) => {
+    const resp = (inv.responsibleName || inv.managerName || '').toLowerCase();
+    const fam = (inv.familyOrGroup || inv.condoName || '').toLowerCase();
+    const guests = (inv.guestsNames || inv.janitorName || '').toLowerCase();
+    const code = (inv.code || '').toLowerCase();
+    const checkInCode = (inv.checkInCode || '').toLowerCase();
+    const phone = (inv.whatsapp || '').replace(/\D/g, '');
+
+    return (
+      resp.includes(query) ||
+      fam.includes(query) ||
+      guests.includes(query) ||
+      code.includes(query) ||
+      checkInCode.includes(query) ||
+      (cleanQ.length >= 4 && phone.includes(cleanQ))
+    );
+  });
+
+  res.json(filtered.slice(0, 30));
+});
+
+// LEGACY ADMIN: Check-In with Partial Support
 app.post('/api/invitations/:id/checkin', (req, res) => {
   const invitationIndex = db.invitations.findIndex((i) => i.id === req.params.id);
   if (invitationIndex === -1) {
@@ -1523,13 +1842,15 @@ app.post('/api/invitations/:id/checkin', (req, res) => {
 
   const inv = db.invitations[invitationIndex];
   const now = new Date().toISOString();
-  const { checkedInCount, undo } = req.body || {};
+  const { checkedInCount, checkedInGuests, undo } = req.body || {};
 
-  if (undo || (inv.status === 'checked_in' && checkedInCount === undefined)) {
+  if (undo || (inv.status === 'checked_in' && checkedInCount === undefined && !checkedInGuests)) {
     // Undo checkin
     inv.status = 'confirmed';
     inv.checkedInAt = null;
     inv.checkedInCount = 0;
+    inv.checkedInGuests = [];
+    inv.checkedInBy = undefined;
     inv.history.push({
       id: `h-${Date.now()}`,
       timestamp: now,
@@ -1538,13 +1859,17 @@ app.post('/api/invitations/:id/checkin', (req, res) => {
     });
   } else {
     // Perform check-in (supports partial count)
+    const guests = Array.isArray(checkedInGuests) ? checkedInGuests : [];
     const targetCount = checkedInCount !== undefined
       ? Math.max(1, Number(checkedInCount))
+      : guests.length > 0
+      ? guests.length
       : (inv.participantCount || 1);
 
     inv.status = 'checked_in';
     inv.checkedInAt = now;
     inv.checkedInCount = targetCount;
+    inv.checkedInGuests = guests;
     if (inv.participantCount === 0) {
       inv.participantCount = targetCount;
     }
@@ -1700,7 +2025,7 @@ function generateOgSvg(params: {
   const desc = params.shareDescription || 'Convite Especial - Aniversário da Lorena. Confirme sua presença.';
   const dateFormatted = params.dateStr ? formatDateDisplay(params.dateStr) : '10 de Janeiro de 2027';
   const timeFormatted = params.timeStr || 'A partir das 16h';
-  const location = params.locationStr || 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos';
+  const location = params.locationStr || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos';
   const isPersonalized = !!params.condoName;
 
   const escapeXml = (unsafe: string) =>
@@ -2049,8 +2374,8 @@ function generateOgHtml(req: express.Request, rawHtml: string, code?: string, ev
 
 let viteInstance: any = null;
 
-// Route interceptor for Invitation pages with Dynamic Open Graph tags
-app.get(['/convite/:code', '/convite/geral', '/convite', '/'], async (req, res, next) => {
+// Route interceptor for Invitation & App pages with Dynamic Open Graph tags
+app.get(['/convite/:code', '/convite/geral', '/convite', '/checkin', '/check-in', '/admin', '/painel', '/roteiro', '/marketing', '/pdf', '/'], async (req, res, next) => {
   if (
     req.path.startsWith('/api') ||
     req.path.startsWith('/@') ||

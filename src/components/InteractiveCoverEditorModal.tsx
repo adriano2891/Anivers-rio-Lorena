@@ -104,7 +104,7 @@ export const InteractiveCoverEditorModal: React.FC<Props> = ({
         name: 'Como Chegar (Maps)',
         actionType: 'google_maps',
         targetUrl: `https://maps.google.com/?q=${encodeURIComponent(
-          event?.address || 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos'
+          event?.address || 'Condomínio PIN Internacional Guarulhos, Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'
         )}`,
         openInNewTab: true,
         x: 20,
@@ -241,7 +241,7 @@ export const InteractiveCoverEditorModal: React.FC<Props> = ({
         openInNewTab: false
       });
     } else if (actionType === 'google_maps') {
-      const addr = event.address || 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos';
+      const addr = event.address || 'Condomínio PIN Internacional Guarulhos, Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos';
       updateSelectedHotspot({
         name: 'Como Chegar (Google Maps)',
         actionType: 'google_maps',

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   XCircle,
@@ -12,6 +12,9 @@ import {
   MapPin,
   ExternalLink,
   Download,
+  Share2,
+  Copy,
+  Check,
   Sparkles,
   Heart,
   Baby,
@@ -138,6 +141,195 @@ export const FullscreenRsvpModal: React.FC<FullscreenRsvpModalProps> = ({
   const isCapacityReached = availableSlots <= 0;
   const isNearCapacity = availableSlots > 0 && availableSlots <= 20;
 
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
+  const [downloadingPass, setDownloadingPass] = useState(false);
+
+  const handleDownloadTicket = async () => {
+    if (!invitation) return;
+    setDownloadingPass(true);
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 800;
+      canvas.height = 1120;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas context not available');
+
+      // Background gradient
+      const bgGrad = ctx.createLinearGradient(0, 0, 800, 1120);
+      bgGrad.addColorStop(0, '#fdf2f8');
+      bgGrad.addColorStop(0.5, '#ffffff');
+      bgGrad.addColorStop(1, '#f0f9ff');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, 800, 1120);
+
+      // Card outer border
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(30, 30, 740, 1060);
+
+      // Inner border
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.3)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(42, 42, 716, 1036);
+
+      // Top Title
+      ctx.fillStyle = '#db2777';
+      ctx.font = 'bold 22px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('✨ ANIVERSÁRIO DA LORENA • 9 ANOS ✨', 400, 95);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '900 34px system-ui, -apple-system, sans-serif';
+      ctx.fillText('PASSE OFICIAL DE ENTRADA', 400, 145);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '16px system-ui, -apple-system, sans-serif';
+      ctx.fillText('Apresente este QR Code na recepção para check-in rápido', 400, 185);
+
+      // QR Code Container
+      if (qrDataUrl) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+          img.src = qrDataUrl;
+        });
+
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = 'rgba(0,0,0,0.1)';
+        ctx.shadowBlur = 25;
+        ctx.shadowOffsetY = 10;
+        ctx.beginPath();
+        ctx.roundRect(220, 220, 360, 360, 24);
+        ctx.fill();
+        ctx.shadowColor = 'transparent';
+
+        ctx.drawImage(img, 245, 245, 310, 310);
+      }
+
+      // Ticket Code Tag
+      ctx.fillStyle = '#fdf2f8';
+      ctx.beginPath();
+      ctx.roundRect(260, 600, 280, 52, 26);
+      ctx.fill();
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#be185d';
+      ctx.font = 'bold 26px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`#${invitation.code}`, 400, 636);
+
+      // Info Card
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(70, 675, 660, 340, 24);
+      ctx.fill();
+      ctx.strokeStyle = '#fbcfe8';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      const respName = invitation.responsibleName || invitation.managerName || 'Responsável';
+      const famName = invitation.familyOrGroup || invitation.condoName || respName;
+      const count = invitation.participantCount || totalPeople;
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
+      ctx.fillText('RESPONSÁVEL ADULTO:', 105, 720);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 22px system-ui, -apple-system, sans-serif';
+      ctx.fillText(respName.substring(0, 32), 105, 750);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
+      ctx.fillText('GRUPO / FAMÍLIA:', 105, 800);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 20px system-ui, -apple-system, sans-serif';
+      ctx.fillText(famName.substring(0, 35), 105, 830);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
+      ctx.fillText('TOTAL DE PESSOAS CONFIRMADAS:', 105, 880);
+      ctx.fillStyle = '#db2777';
+      ctx.font = '900 22px system-ui, -apple-system, sans-serif';
+      ctx.fillText(`${count} pessoas confirmadas`, 105, 910);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
+      ctx.fillText('DATA & HORÁRIO:', 105, 955);
+      ctx.fillStyle = '#334155';
+      ctx.font = '16px system-ui, -apple-system, sans-serif';
+      ctx.fillText('10 de Janeiro de 2027 • a partir das 16h', 105, 982);
+
+      // Venue Footer
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '13px system-ui, -apple-system, sans-serif';
+      ctx.fillText(
+        `${event?.location || 'Condomínio PIN Internacional Guarulhos'} • ${event?.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'}`,
+        400,
+        1060
+      );
+
+      canvas.toBlob((blob) => {
+        if (!blob) throw new Error('Blob generation failed');
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `passe-aniversario-lorena-${invitation.code}.png`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 'image/png');
+    } catch (err) {
+      console.warn('Canvas export failed, falling back to direct QR code download:', err);
+      if (qrDataUrl) {
+        const a = document.createElement('a');
+        a.href = qrDataUrl;
+        a.download = `passe-qr-${invitation.code}.png`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+    } finally {
+      setDownloadingPass(false);
+    }
+  };
+
+  const handleShareTicket = async () => {
+    if (!invitation) return;
+    const ticket = invitation.checkInCode || `CHK-${invitation.code}`;
+    const passUrl = `${window.location.origin}/checkin?ticket=${ticket}`;
+    const resp = invitation.responsibleName || invitation.managerName || 'Responsável';
+    const text = `🎉 Passe de Entrada para o Aniversário da Lorena (9 Anos)!\nResponsável: ${resp}\nCódigo do Passe: #${invitation.code}\nAcesse o passe com QR Code para entrada:`;
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'Passe de Entrada • Aniversário da Lorena',
+          text,
+          url: passUrl
+        });
+        return;
+      } catch (e) {
+        // User cancelled or share unavailable, fall back to clipboard
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(`${text}\n${passUrl}`);
+      setCopiedShareLink(true);
+      setTimeout(() => setCopiedShareLink(false), 3000);
+    } catch {
+      const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(`${text}\n${passUrl}`)}`;
+      window.open(waUrl, '_blank');
+    }
+  };
+
   return (
     <div
       id="fullscreen-rsvp-modal"
@@ -241,6 +433,39 @@ export const FullscreenRsvpModal: React.FC<FullscreenRsvpModalProps> = ({
                   <div className="mt-2 font-mono font-black text-sm sm:text-base tracking-widest text-pink-700 bg-pink-50 py-1 px-3.5 rounded-xl border border-pink-200 inline-block">
                     #{invitation.code}
                   </div>
+
+                  {/* Action buttons: Salvar e Compartilhar */}
+                  <div className="flex flex-col sm:flex-row items-center justify-center gap-2 mt-3 pt-2.5 border-t border-pink-100">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDownloadTicket();
+                      }}
+                      disabled={downloadingPass}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-pink-600 hover:bg-pink-700 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer active:scale-95 disabled:opacity-50"
+                      title="Salvar imagem do passe com QR Code no celular"
+                    >
+                      <Download size={14} />
+                      <span>{downloadingPass ? 'Gerando...' : 'Salvar Imagem'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleShareTicket();
+                      }}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white hover:bg-pink-50 text-pink-700 border border-pink-200 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer active:scale-95"
+                      title="Compartilhar passe com sua família"
+                    >
+                      {copiedShareLink ? <Check size={14} className="text-emerald-600" /> : <Share2 size={14} />}
+                      <span>{copiedShareLink ? 'Copiado!' : 'Compartilhar'}</span>
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-slate-500 mt-2 leading-tight">
+                    Apresente este QR Code na chegada. A equipe fará o check-in no celular.
+                  </p>
                 </div>
               )}
 
@@ -314,7 +539,7 @@ export const FullscreenRsvpModal: React.FC<FullscreenRsvpModalProps> = ({
                   <div className="flex items-start justify-between gap-2 py-1">
                     <span className="text-slate-500 font-medium shrink-0">Local da Festa:</span>
                     <span className="font-bold text-slate-900 text-right pl-2">
-                      {event?.location ? `${event.location} • ` : ''}{event?.address || 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos'}
+                      {event?.location ? `${event.location} • ` : ''}{event?.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'}
                     </span>
                   </div>
                 </div>
@@ -326,7 +551,7 @@ export const FullscreenRsvpModal: React.FC<FullscreenRsvpModalProps> = ({
                   type="button"
                   onClick={() => {
                     const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(
-                      `${event?.location || 'Salão Happy Day Kids'}, ${event?.address || 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos'}`
+                      `${event?.location || 'Condomínio PIN Internacional Guarulhos'}, ${event?.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'}`
                     )}`;
                     window.open(mapsUrl, '_blank', 'noopener,noreferrer');
                   }}
@@ -425,9 +650,12 @@ export const FullscreenRsvpModal: React.FC<FullscreenRsvpModalProps> = ({
                   <Calendar size={15} className="text-pink-600 shrink-0" />
                   <span className="font-bold text-slate-900">10/01/2027 a partir das 16h</span>
                 </div>
-                <div className="flex items-center gap-2 text-slate-600 text-[11px]">
+                <div className="flex items-center gap-2 text-slate-600 text-[11px] min-w-0">
                   <MapPin size={14} className="text-sky-600 shrink-0" />
-                  <span className="truncate">Rua Cachoeira, nº 34, Guarulhos</span>
+                  <span className="truncate">
+                    {event?.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'}
+                    {event?.location ? ` • ${event.location}` : ' • Condomínio PIN Internacional Guarulhos'}
+                  </span>
                 </div>
               </div>
 

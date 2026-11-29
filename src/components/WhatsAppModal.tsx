@@ -104,7 +104,7 @@ export const WhatsAppModal: React.FC<Props> = ({
             </div>
           </div>
           <a
-            href={event.videoUrl || '/covers/convite-lorena.mp4'}
+            href={event.videoUrl || '/assets/aistudio/Lorena2027_de34466c.mp4'}
             download="convite-lorena.mp4"
             className="shrink-0 px-3 py-1.5 bg-white hover:bg-pink-100 text-pink-700 font-bold rounded-lg border border-pink-300 text-xs flex items-center gap-1.5 shadow-2xs transition"
           >

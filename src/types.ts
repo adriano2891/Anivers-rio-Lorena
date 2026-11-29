@@ -102,6 +102,9 @@ export interface Invitation {
   childrenCount?: number;
   specialNeeds?: string;
   checkedInCount?: number;
+  checkInCode?: string;
+  checkedInGuests?: string[];
+  checkedInBy?: string;
   // Legacy / Compatibility fields
   condoName: string;
   managerName: string;

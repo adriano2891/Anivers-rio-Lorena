@@ -20,18 +20,20 @@ import {
 } from 'lucide-react';
 import { Invitation, CondoEvent } from '../types';
 import { formatDateTimeBR, formatDateBR, formatPhone } from '../lib/utils';
-import { toggleCheckin } from '../lib/api';
+import { toggleCheckin, confirmGuestCheckIn, undoGuestCheckIn } from '../lib/api';
 
 interface Props {
   event: CondoEvent;
   invitations: Invitation[];
   onUpdateInvitation: (updated: Invitation) => void;
+  onOpenMobileCheckin?: () => void;
 }
 
 export const CheckInView: React.FC<Props> = ({
   event,
   invitations,
-  onUpdateInvitation
+  onUpdateInvitation,
+  onOpenMobileCheckin
 }) => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'checked_in' | 'pending'>('all');
@@ -236,30 +238,42 @@ export const CheckInView: React.FC<Props> = ({
           </div>
 
           {/* Quick Manual Code / QR Code Input Form */}
-          <form
-            onSubmit={handleManualCodeSubmit}
-            className="flex items-center gap-2 max-w-md w-full shrink-0"
-          >
-            <div className="relative flex-1">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                <QrCode size={18} />
-              </div>
-              <input
-                type="text"
-                value={manualCode}
-                onChange={(e) => setManualCode(e.target.value)}
-                placeholder="Digitar código do convite (ex: AB12)"
-                className="w-full bg-white border border-pink-300 rounded-2xl pl-10 pr-3.5 py-2.5 text-xs font-mono font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-pink-500 shadow-2xs"
-              />
-            </div>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 max-w-lg w-full shrink-0">
             <button
-              type="submit"
-              className="px-4 py-2.5 bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold rounded-2xl transition shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer min-h-[42px]"
+              type="button"
+              onClick={() => onOpenMobileCheckin ? onOpenMobileCheckin() : window.open('/checkin', '_blank')}
+              className="px-4 py-2.5 bg-pink-600 hover:bg-pink-700 active:scale-95 text-white text-xs font-bold rounded-2xl transition shadow-xs flex items-center justify-center gap-2 shrink-0 cursor-pointer min-h-[42px]"
+              title="Abrir Terminal com Câmera no Celular"
             >
-              <CheckCircle2 size={16} />
-              <span>Validar</span>
+              <Camera size={16} />
+              <span>📱 Abrir no Celular</span>
             </button>
-          </form>
+
+            <form
+              onSubmit={handleManualCodeSubmit}
+              className="flex items-center gap-2 flex-1"
+            >
+              <div className="relative flex-1">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                  <QrCode size={18} />
+                </div>
+                <input
+                  type="text"
+                  value={manualCode}
+                  onChange={(e) => setManualCode(e.target.value)}
+                  placeholder="Código (ex: AB12)"
+                  className="w-full bg-white border border-pink-300 rounded-2xl pl-10 pr-3.5 py-2.5 text-xs font-mono font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-pink-500 shadow-2xs"
+                />
+              </div>
+              <button
+                type="submit"
+                className="px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-2xl transition shadow-xs flex items-center gap-1.5 shrink-0 cursor-pointer min-h-[42px]"
+              >
+                <CheckCircle2 size={16} />
+                <span>Validar</span>
+              </button>
+            </form>
+          </div>
         </div>
       </div>
 

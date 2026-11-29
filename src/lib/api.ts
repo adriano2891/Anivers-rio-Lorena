@@ -17,9 +17,10 @@ const INITIAL_FALLBACK_DB: {
       title: 'Aniversário da Lorena',
       date: '2027-01-10',
       time: 'A partir das 16h',
-      location: 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos',
-      address: 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos',
+      location: 'Condomínio PIN Internacional Guarulhos',
+      address: 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos',
       bannerUrl: '/covers/default-cover.png',
+      videoUrl: '/assets/aistudio/Lorena2027_de34466c.mp4',
       logoUrl: 'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=300&q=80',
       presentationText: 'Bem-vindo ao Aniversário da Lorena! Confirme sua presença abaixo.',
       shareTitle: 'Aniversário da Lorena | Confirmação de Presença',
@@ -54,7 +55,7 @@ const INITIAL_FALLBACK_DB: {
           id: 'hs-2',
           name: 'Saber Como Chegar',
           actionType: 'google_maps',
-          targetUrl: 'https://maps.google.com/?q=Rua+Cachoeira%2C+n%C2%BA+34%2C+Jardim+Rosa+de+Fran%C3%A7a%2C+Guarulhos',
+          targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Condomínio PIN Internacional Guarulhos, Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'),
           openInNewTab: true,
           x: 51.3,
           y: 64.4,
@@ -229,9 +230,10 @@ export async function createEvent(data: Partial<CondoEvent>): Promise<CondoEvent
     title: data.title || 'Aniversário da Lorena',
     date: data.date || '2027-01-10',
     time: data.time || 'A partir das 16h',
-    location: data.location || 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos',
-    address: data.address || 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos',
+    location: data.location || 'Condomínio PIN Internacional Guarulhos',
+    address: data.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos',
     bannerUrl: data.bannerUrl || '/covers/default-cover.png',
+    videoUrl: data.videoUrl || '/assets/aistudio/Lorena2027_de34466c.mp4',
     logoUrl: data.logoUrl,
     presentationText: data.presentationText || '',
     shareTitle: data.shareTitle || data.title || 'Novo Evento',
@@ -896,4 +898,207 @@ export async function changeAdminPassword(
   db.adminPin = newPin;
   saveLocalDb(db);
   return { success: true, message: 'Senha alterada com sucesso no armazenamento local!' };
+}
+
+// -------------------------------------------------------------
+// CHECK-IN API CLIENT
+// -------------------------------------------------------------
+
+export interface CheckInAttendeeItem {
+  id: string;
+  name: string;
+  age?: string;
+  isResponsible: boolean;
+  checkedIn: boolean;
+}
+
+export interface CheckInVerifyResponse {
+  success: boolean;
+  invitation?: Invitation;
+  event?: CondoEvent;
+  isConfirmed?: boolean;
+  isDeclined?: boolean;
+  isAlreadyCheckedIn?: boolean;
+  checkedInAt?: string | null;
+  checkedInCount?: number;
+  checkedInGuests?: string[];
+  checkedInBy?: string;
+  attendees?: CheckInAttendeeItem[];
+  warning?: string | null;
+  error?: string;
+}
+
+export async function verifyCheckInCode(code: string): Promise<CheckInVerifyResponse> {
+  const result = await requestApi<CheckInVerifyResponse>(`${API_BASE}/checkin/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+    cache: 'no-store'
+  });
+
+  if (result.ok && result.data) return result.data;
+  if (!result.isFallback && result.error) {
+    throw new Error(result.error);
+  }
+
+  // Fallback in local DB
+  const db = getLocalDb();
+  const clean = code.trim().toUpperCase().replace(/^#/, '').replace(/^CHK-/, '');
+  const inv = db.invitations.find(
+    (i: Invitation) =>
+      i.code.toUpperCase() === clean ||
+      i.id === clean ||
+      (i.checkInCode && i.checkInCode.toUpperCase().includes(clean))
+  );
+
+  if (!inv) {
+    throw new Error(`Código "${code}" não localizado. Verifique o código ou busque pelo nome.`);
+  }
+
+  const isConfirmed = inv.status === 'confirmed' || inv.status === 'checked_in';
+  const isAlreadyCheckedIn = inv.status === 'checked_in';
+  const resp = inv.responsibleName || inv.managerName || 'Responsável';
+
+  const attendees: CheckInAttendeeItem[] = [{
+    id: 'resp',
+    name: resp,
+    isResponsible: true,
+    checkedIn: true
+  }];
+
+  if (Array.isArray(inv.guestsList)) {
+    inv.guestsList.forEach((g: any, idx: number) => {
+      if (g.name) {
+        attendees.push({
+          id: g.id || `g-${idx}`,
+          name: g.name,
+          age: g.age,
+          isResponsible: false,
+          checkedIn: true
+        });
+      }
+    });
+  }
+
+  return {
+    success: true,
+    invitation: inv,
+    event: db.events[0],
+    isConfirmed,
+    isDeclined: inv.status === 'declined',
+    isAlreadyCheckedIn,
+    checkedInAt: inv.checkedInAt,
+    checkedInCount: inv.checkedInCount,
+    checkedInGuests: inv.checkedInGuests || [],
+    attendees,
+    warning: isAlreadyCheckedIn ? `Atenção: Este convite já foi registrado às ${inv.checkedInAt ? new Date(inv.checkedInAt).toLocaleTimeString() : ''}.` : null
+  };
+}
+
+export async function confirmGuestCheckIn(data: {
+  invitationId: string;
+  checkedInCount?: number;
+  checkedInGuests?: string[];
+  staffName?: string;
+  force?: boolean;
+}): Promise<{ success: boolean; invitation: Invitation; message: string }> {
+  const result = await requestApi<{ success: boolean; invitation: Invitation; message: string }>(
+    `${API_BASE}/checkin/confirm`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+      cache: 'no-store'
+    }
+  );
+
+  if (result.ok && result.data) return result.data;
+  if (!result.isFallback && result.error) {
+    throw new Error(result.error);
+  }
+
+  // Fallback in local DB
+  const db = getLocalDb();
+  const idx = db.invitations.findIndex((i: Invitation) => i.id === data.invitationId || i.code === data.invitationId);
+  if (idx === -1) throw new Error('Convite não encontrado');
+
+  const inv = db.invitations[idx];
+  const now = new Date().toISOString();
+  const guests = data.checkedInGuests || [];
+  const count = data.checkedInCount || (guests.length > 0 ? guests.length : (inv.participantCount || 1));
+
+  inv.status = 'checked_in';
+  inv.checkedInAt = now;
+  inv.checkedInCount = count;
+  inv.checkedInGuests = guests;
+  inv.checkedInBy = data.staffName || 'Recepção';
+  saveLocalDb(db);
+
+  return {
+    success: true,
+    invitation: inv,
+    message: `Entrada de ${inv.responsibleName || inv.managerName} registrada!`
+  };
+}
+
+export async function undoGuestCheckIn(
+  invitationId: string,
+  staffName?: string
+): Promise<{ success: boolean; invitation: Invitation; message: string }> {
+  const result = await requestApi<{ success: boolean; invitation: Invitation; message: string }>(
+    `${API_BASE}/checkin/undo`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ invitationId, staffName }),
+      cache: 'no-store'
+    }
+  );
+
+  if (result.ok && result.data) return result.data;
+  if (!result.isFallback && result.error) {
+    throw new Error(result.error);
+  }
+
+  const db = getLocalDb();
+  const idx = db.invitations.findIndex((i: Invitation) => i.id === invitationId || i.code === invitationId);
+  if (idx === -1) throw new Error('Convite não encontrado');
+
+  const inv = db.invitations[idx];
+  inv.status = 'confirmed';
+  inv.checkedInAt = null;
+  inv.checkedInCount = 0;
+  inv.checkedInGuests = [];
+  inv.checkedInBy = undefined;
+  saveLocalDb(db);
+
+  return {
+    success: true,
+    invitation: inv,
+    message: 'Check-in desfeito com sucesso.'
+  };
+}
+
+export async function searchCheckInGuests(query: string, eventId?: string): Promise<Invitation[]> {
+  const params = new URLSearchParams();
+  if (query) params.set('q', query);
+  if (eventId) params.set('eventId', eventId);
+
+  const result = await requestApi<Invitation[]>(`${API_BASE}/checkin/search?${params.toString()}`, {
+    cache: 'no-store'
+  });
+
+  if (result.ok && Array.isArray(result.data)) return result.data;
+
+  const db = getLocalDb();
+  const q = query.toLowerCase().trim();
+  return db.invitations.filter((i: Invitation) => {
+    if (i.status !== 'confirmed' && i.status !== 'checked_in') return false;
+    if (!q) return true;
+    const resp = (i.responsibleName || i.managerName || '').toLowerCase();
+    const fam = (i.familyOrGroup || i.condoName || '').toLowerCase();
+    const guests = (i.guestsNames || i.janitorName || '').toLowerCase();
+    const code = (i.code || '').toLowerCase();
+    return resp.includes(q) || fam.includes(q) || guests.includes(q) || code.includes(q);
+  });
 }

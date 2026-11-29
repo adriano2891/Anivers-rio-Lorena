@@ -39,8 +39,10 @@ import {
   X,
   ChevronRight,
   PhoneCall,
-  Database
+  Database,
+  FileText
 } from 'lucide-react';
+import { generateMarketingScriptPdf } from '../lib/marketingScriptPdf';
 import { Invitation, CondoEvent, NotificationItem, DashboardMetrics } from '../types';
 import {
   fetchEvents,
@@ -75,9 +77,15 @@ import { AtivaLogo } from './AtivaLogo';
 
 interface Props {
   onOpenPublicInvitation?: (code: string) => void;
+  onNavigateToCheckIn?: () => void;
+  onNavigateToMarketing?: () => void;
 }
 
-export const AdminDashboard: React.FC<Props> = ({ onOpenPublicInvitation }) => {
+export const AdminDashboard: React.FC<Props> = ({
+  onOpenPublicInvitation,
+  onNavigateToCheckIn,
+  onNavigateToMarketing
+}) => {
   // Auth state
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     return !!localStorage.getItem('admin_session_token');
@@ -702,6 +710,16 @@ export const AdminDashboard: React.FC<Props> = ({ onOpenPublicInvitation }) => {
 
             {/* Desktop Actions */}
             <div className="hidden md:flex items-center gap-2">
+              {/* Check-in Recepção Mobile Button */}
+              <button
+                onClick={() => onNavigateToCheckIn ? onNavigateToCheckIn() : setActiveTab('checkin')}
+                className="px-3 py-1.5 rounded-xl bg-pink-50 hover:bg-pink-100 text-pink-900 border border-pink-300 text-xs font-bold transition flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                title="Abrir Terminal de Check-in no Celular com Leitor de QR Code"
+              >
+                <QrCode size={15} className="text-pink-600" />
+                <span>📱 Recepção Check-in</span>
+              </button>
+
               {/* Capa Interativa & Hiperlinks Button */}
               <button
                 onClick={() => setIsCoverModalOpen(true)}
@@ -724,6 +742,22 @@ export const AdminDashboard: React.FC<Props> = ({ onOpenPublicInvitation }) => {
               >
                 <Share2 size={15} className="text-sky-600" />
                 <span>Preview Social</span>
+              </button>
+
+              {/* Roteiro & PDF Vídeo Marketing Button */}
+              <button
+                onClick={() => {
+                  if (onNavigateToMarketing) {
+                    onNavigateToMarketing();
+                  } else {
+                    generateMarketingScriptPdf();
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                title="Ver Roteiro Comercial, Prompts de Imagem IA e Baixar em PDF"
+              >
+                <FileText size={15} className="text-amber-700" />
+                <span>📄 Roteiro &amp; PDF</span>
               </button>
 
               {/* Settings Button */}
@@ -958,6 +992,18 @@ export const AdminDashboard: React.FC<Props> = ({ onOpenPublicInvitation }) => {
 
               <button
                 onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  if (onNavigateToCheckIn) onNavigateToCheckIn();
+                  else setActiveTab('checkin');
+                }}
+                className="w-full flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-pink-700 bg-pink-50 hover:bg-pink-100 font-bold transition cursor-pointer"
+              >
+                <QrCode size={18} />
+                <span>📱 Recepção Check-in (Celular)</span>
+              </button>
+
+              <button
+                onClick={() => {
                   setIsCoverModalOpen(true);
                   setIsMobileMenuOpen(false);
                 }}
@@ -965,6 +1011,21 @@ export const AdminDashboard: React.FC<Props> = ({ onOpenPublicInvitation }) => {
               >
                 <Sparkles size={18} className="text-teal-700" />
                 <span>Capa Interativa &amp; Hiperlinks</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  if (onNavigateToMarketing) {
+                    onNavigateToMarketing();
+                  } else {
+                    generateMarketingScriptPdf();
+                  }
+                }}
+                className="w-full flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-amber-800 hover:bg-amber-50 font-semibold transition cursor-pointer"
+              >
+                <FileText size={18} className="text-amber-700" />
+                <span>📄 Roteiro &amp; PDF de Apresentação</span>
               </button>
 
               <button
@@ -1962,6 +2023,7 @@ export const AdminDashboard: React.FC<Props> = ({ onOpenPublicInvitation }) => {
           <CheckInView
             event={activeEvent}
             invitations={invitations}
+            onOpenMobileCheckin={onNavigateToCheckIn}
             onUpdateInvitation={(updated) =>
               setInvitations((prev) => prev.map((i) => (i.id === updated.id ? updated : i)))
             }

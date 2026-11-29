@@ -6,10 +6,10 @@
       "title": "Aniversário da Lorena",
       "date": "2027-01-10",
       "time": "A partir das 16h",
-      "location": "Salão Happy Day Kids",
-      "address": "Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos",
+      "location": "Condomínio PIN Internacional Guarulhos",
+      "address": "Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos",
       "bannerUrl": "https://i.ibb.co/ksBFdWSv/eeese.png",
-      "videoUrl": "https://drive.google.com/file/d/1-dC_G2Ir9rOsg__atp_mVhLdew1I6DAL/view?usp=sharing",
+      "videoUrl": "/assets/aistudio/Lorena2027_de34466c.mp4",
       "logoUrl": "https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=300&q=80",
       "presentationText": "Bem-vindo ao Aniversário da Lorena! Assista ao vídeo e confirme sua presença.",
       "shareTitle": "Aniversário da Lorena (9 Anos) | Convite Especial",
@@ -44,7 +44,7 @@
           "id": "hs-2",
           "name": "Saber Como Chegar",
           "actionType": "google_maps",
-          "targetUrl": "https://maps.google.com/?q=Rua%20Cachoeira%2C%20n%C2%BA%2034%2C%20Jardim%20Rosa%20de%20Fran%C3%A7a%2C%20Guarulhos",
+          "targetUrl": "https://maps.google.com/?q=Condom%C3%ADnio%20PIN%20Internacional%20Guarulhos%2C%20Av.%20Rotary%2C%201520%20%E2%80%93%20Vila%20das%20Bandeiras%2C%20Guarulhos",
           "openInNewTab": true,
           "x": 52.5,
           "y": 85.5,
@@ -100,7 +100,8 @@
         }
       ],
       "createdAt": "2026-09-02T05:30:21.288Z",
-      "updatedAt": "2026-09-02T05:30:58.775Z"
+      "updatedAt": "2026-09-02T05:30:58.775Z",
+      "checkInCode": "CHK-TQLBX2"
     }
   ],
   "notifications": [

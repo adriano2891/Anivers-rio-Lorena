@@ -20,9 +20,25 @@
           // Fallback if property cannot be redefined
         }
       })();
+
+      // Global PWA prompt preservation
+      window.__deferredPwaPrompt = null;
+      window.addEventListener('beforeinstallprompt', function(e) {
+        e.preventDefault();
+        window.__deferredPwaPrompt = e;
+      });
     </script>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#db2777" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Check-in" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="alternate icon" href="/favicon.ico" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <title>Aniversário da Lorena - Convite & Confirmação de Presença</title>
     <meta name="description" content="Convite especial para o Aniversário da Lorena - 10 de janeiro de 2027 a partir das 16h em Guarulhos. Confirme sua presença." />
     <meta property="og:site_name" content="Aniversário da Lorena" />

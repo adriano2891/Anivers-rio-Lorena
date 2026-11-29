@@ -135,7 +135,7 @@ export const PublicInvitation: React.FC<Props> = ({
     directUrl: string;
     externalUrl?: string;
   } => {
-    const url = (rawUrl || '').trim() || '/covers/convite-lorena.mp4';
+    const url = (rawUrl || '').trim() || '/assets/aistudio/Lorena2027_de34466c.mp4';
 
     // Google Drive detection
     const gDriveMatch = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([a-zA-Z0-9_-]+)/);
@@ -143,7 +143,7 @@ export const PublicInvitation: React.FC<Props> = ({
       const fileId = gDriveMatch[1];
       return {
         type: 'direct',
-        directUrl: '/covers/convite-lorena.mp4',
+        directUrl: '/assets/aistudio/Lorena2027_de34466c.mp4',
         externalUrl: url,
         embedUrl: `https://drive.google.com/file/d/${fileId}/preview`
       };
@@ -383,9 +383,10 @@ export const PublicInvitation: React.FC<Props> = ({
                 title: 'Aniversário da Lorena',
                 date: '2027-01-10',
                 time: 'A partir das 16h',
-                location: 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos',
-                address: 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos',
+                location: 'Condomínio PIN Internacional Guarulhos',
+                address: 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos',
                 bannerUrl: '/covers/default-cover.png',
+                videoUrl: '/assets/aistudio/Lorena2027_de34466c.mp4',
                 presentationText: 'Bem-vindo ao Aniversário da Lorena! Confirme sua presença abaixo.',
                 requireJanitor: false,
                 maxParticipants: 150,
@@ -408,7 +409,7 @@ export const PublicInvitation: React.FC<Props> = ({
                     id: 'hs-2',
                     name: 'Saber Como Chegar',
                     actionType: 'google_maps',
-                    targetUrl: 'https://maps.google.com/?q=Rua+Cachoeira%2C+n%C2%BA+34%2C+Jardim+Rosa+de+Fran%C3%A7a%2C+Guarulhos',
+                    targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Condomínio PIN Internacional Guarulhos, Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'),
                     openInNewTab: true,
                     x: 51.4,
                     y: 70.5,
@@ -499,8 +500,9 @@ export const PublicInvitation: React.FC<Props> = ({
             setShowDeclinedCard(false);
           }
 
-          // Generate QR code for entry
-          const passUrl = buildInvitationUrl(data.invitation.code);
+          // Generate QR code for entrance pass (no sensitive personal info in QR payload)
+          const ticket = data.invitation.checkInCode || `CHK-${data.invitation.code}`;
+          const passUrl = `${window.location.origin}/checkin?ticket=${ticket}`;
           const qr = await QRCode.toDataURL(passUrl, { width: 320, margin: 2 });
           setQrDataUrl(qr);
         }
@@ -517,10 +519,11 @@ export const PublicInvitation: React.FC<Props> = ({
   // When invitation changes (e.g. after confirmation), generate its QR code
   useEffect(() => {
     if (invitation?.code) {
-      const passUrl = buildInvitationUrl(invitation.code);
+      const ticket = invitation.checkInCode || `CHK-${invitation.code}`;
+      const passUrl = `${window.location.origin}/checkin?ticket=${ticket}`;
       QRCode.toDataURL(passUrl, { width: 320, margin: 2 }).then(setQrDataUrl).catch(console.error);
     }
-  }, [invitation?.code]);
+  }, [invitation?.code, invitation?.checkInCode]);
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const formatted = formatPhone(e.target.value);
@@ -781,7 +784,7 @@ export const PublicInvitation: React.FC<Props> = ({
             name: 'Como Chegar (Maps)',
             actionType: 'google_maps' as const,
             targetUrl: `https://maps.google.com/?q=${encodeURIComponent(
-              event?.address || 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos'
+              event?.address || 'Condomínio PIN Internacional Guarulhos, Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'
             )}`,
             openInNewTab: true,
             x: 15,
@@ -1053,7 +1056,7 @@ export const PublicInvitation: React.FC<Props> = ({
                       type="button"
                       onClick={() => {
                         const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(
-                          `${event?.location || 'Salão Happy Day Kids'}, ${event?.address || 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos'}`
+                          `${event?.location || 'Condomínio PIN Internacional Guarulhos'}, ${event?.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'}`
                         )}`;
                         window.open(mapsUrl, '_blank', 'noopener,noreferrer');
                       }}
@@ -1147,7 +1150,7 @@ export const PublicInvitation: React.FC<Props> = ({
               type="button"
               onClick={() => {
                 const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(
-                  `${event?.location || 'Salão Happy Day Kids'}, ${event?.address || 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos'}`
+                  `${event?.location || 'Condomínio PIN Internacional Guarulhos'}, ${event?.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'}`
                 )}`;
                 window.open(mapsUrl, '_blank', 'noopener,noreferrer');
               }}
@@ -1162,6 +1165,15 @@ export const PublicInvitation: React.FC<Props> = ({
         {/* Rodapé delicado */}
         <div className="text-center text-[10px] sm:text-[11px] text-pink-700/80 font-semibold pt-1">
           Aniversário da Lorena • 10/01/2027 a partir das 16h
+        </div>
+
+        <div className="text-center pt-1.5 pb-2">
+          <a
+            href="/roteiro"
+            className="text-[10px] text-slate-400 hover:text-slate-600 transition underline inline-flex items-center gap-1 cursor-pointer"
+          >
+            <span>📄 Ver Roteiro &amp; Prompts em PDF (Vídeo IA)</span>
+          </a>
         </div>
       </div>
 

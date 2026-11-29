@@ -181,7 +181,7 @@ export async function generateInteractivePdf(options: GeneratePdfOptions): Promi
       name: 'Como Chegar (Maps)',
       actionType: 'google_maps',
       targetUrl: `https://maps.google.com/?q=${encodeURIComponent(
-        event.address || 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos'
+        event.address || 'Condomínio PIN Internacional Guarulhos, Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'
       )}`,
       openInNewTab: true,
       x: 15,

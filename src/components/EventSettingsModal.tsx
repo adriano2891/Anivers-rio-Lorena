@@ -38,7 +38,7 @@ const QUICK_COVER_PRESETS = [
   }
 ];
 
-export const DEFAULT_EVENT_ADDRESS = 'Rua Cachoeira, nº 34, Jardim Rosa de França, Guarulhos';
+export const DEFAULT_EVENT_ADDRESS = 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos';
 
 interface Props {
   isOpen: boolean;
@@ -213,7 +213,7 @@ export const EventSettingsModal: React.FC<Props> = ({
         title: newTitle,
         date: newDate,
         time: newTime,
-        location: 'Auditório Principal',
+        location: 'Condomínio PIN Internacional Guarulhos',
         address: DEFAULT_EVENT_ADDRESS,
         maxParticipants: 50
       });
@@ -524,11 +524,11 @@ export const EventSettingsModal: React.FC<Props> = ({
                     type="text"
                     value={videoUrl}
                     onChange={(e) => setVideoUrl(e.target.value)}
-                    placeholder="/covers/convite-lorena.mp4 ou https://..."
+                    placeholder="/assets/aistudio/Lorena2027_de34466c.mp4 ou https://..."
                     className="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 font-mono"
                   />
                   <p className="text-[10px] text-slate-500 mt-1">
-                    Cole uma URL de vídeo MP4, link do YouTube ou deixe <code>/covers/convite-lorena.mp4</code> para usar o vídeo principal da Lorena.
+                    Cole uma URL de vídeo MP4, link do YouTube ou deixe <code>/assets/aistudio/Lorena2027_de34466c.mp4</code> para usar o vídeo principal da Lorena.
                   </p>
                 </div>
               </div>
