@@ -2,7 +2,7 @@ import { CondoEvent, Invitation, NotificationItem } from '../types';
 
 export const API_BASE = '/api';
 
-const LOCAL_STORAGE_KEY = 'ativa_app_db_v2';
+const LOCAL_STORAGE_KEY = 'ativa_app_db_v4';
 
 const INITIAL_FALLBACK_DB: {
   adminPin: string;
@@ -15,10 +15,10 @@ const INITIAL_FALLBACK_DB: {
     {
       id: 'evt-2026-seguranca',
       title: 'Aniversário da Lorena',
-      date: '2027-01-10',
-      time: 'A partir das 16h',
+      date: '2027-01-09',
+      time: '17h',
       location: 'Condomínio PIN Internacional Guarulhos',
-      address: 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos',
+      address: 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos',
       bannerUrl: '/covers/default-cover.png',
       videoUrl: '/assets/aistudio/Lorena2027_de34466c.mp4',
       logoUrl: 'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=300&q=80',
@@ -27,7 +27,7 @@ const INITIAL_FALLBACK_DB: {
       shareDescription: 'Convite Especial - Aniversário da Lorena. Confirme sua presença.',
       requireJanitor: false,
       maxParticipants: 150,
-      confirmationDeadline: '2027-01-08',
+      confirmationDeadline: '2027-01-07',
       waitingListEnabled: true,
       status: 'active',
       whatsappTemplates: {
@@ -55,7 +55,7 @@ const INITIAL_FALLBACK_DB: {
           id: 'hs-2',
           name: 'Saber Como Chegar',
           actionType: 'google_maps',
-          targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Condomínio PIN Internacional Guarulhos, Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'),
+          targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos'),
           openInNewTab: true,
           x: 51.3,
           y: 64.4,
@@ -228,10 +228,10 @@ export async function createEvent(data: Partial<CondoEvent>): Promise<CondoEvent
   const newEvent: CondoEvent = {
     id: 'evt-' + Date.now(),
     title: data.title || 'Aniversário da Lorena',
-    date: data.date || '2027-01-10',
-    time: data.time || 'A partir das 16h',
+    date: data.date || '2027-01-09',
+    time: data.time || '17h',
     location: data.location || 'Condomínio PIN Internacional Guarulhos',
-    address: data.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos',
+    address: data.address || 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos',
     bannerUrl: data.bannerUrl || '/covers/default-cover.png',
     videoUrl: data.videoUrl || '/assets/aistudio/Lorena2027_de34466c.mp4',
     logoUrl: data.logoUrl,

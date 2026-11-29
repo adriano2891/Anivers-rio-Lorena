@@ -104,7 +104,7 @@ export const InteractiveCoverEditorModal: React.FC<Props> = ({
         name: 'Como Chegar (Maps)',
         actionType: 'google_maps',
         targetUrl: `https://maps.google.com/?q=${encodeURIComponent(
-          event?.address || 'Condomínio PIN Internacional Guarulhos, Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'
+          event?.address || 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos'
         )}`,
         openInNewTab: true,
         x: 20,
@@ -241,7 +241,7 @@ export const InteractiveCoverEditorModal: React.FC<Props> = ({
         openInNewTab: false
       });
     } else if (actionType === 'google_maps') {
-      const addr = event.address || 'Condomínio PIN Internacional Guarulhos, Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos';
+      const addr = event.address || 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
       updateSelectedHotspot({
         name: 'Como Chegar (Google Maps)',
         actionType: 'google_maps',

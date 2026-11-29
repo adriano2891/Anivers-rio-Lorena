@@ -381,16 +381,16 @@ export const PublicInvitation: React.FC<Props> = ({
               setEvent({
                 id: 'evt-2026-seguranca',
                 title: 'Aniversário da Lorena',
-                date: '2027-01-10',
-                time: 'A partir das 16h',
+                date: '2027-01-09',
+                time: '17h',
                 location: 'Condomínio PIN Internacional Guarulhos',
-                address: 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos',
+                address: 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos',
                 bannerUrl: '/covers/default-cover.png',
                 videoUrl: '/assets/aistudio/Lorena2027_de34466c.mp4',
                 presentationText: 'Bem-vindo ao Aniversário da Lorena! Confirme sua presença abaixo.',
                 requireJanitor: false,
                 maxParticipants: 150,
-                confirmationDeadline: '2027-01-08',
+                confirmationDeadline: '2027-01-07',
                 waitingListEnabled: true,
                 status: 'active',
                 coverHotspots: [
@@ -409,7 +409,7 @@ export const PublicInvitation: React.FC<Props> = ({
                     id: 'hs-2',
                     name: 'Saber Como Chegar',
                     actionType: 'google_maps',
-                    targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Condomínio PIN Internacional Guarulhos, Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'),
+                    targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos'),
                     openInNewTab: true,
                     x: 51.4,
                     y: 70.5,
@@ -784,7 +784,7 @@ export const PublicInvitation: React.FC<Props> = ({
             name: 'Como Chegar (Maps)',
             actionType: 'google_maps' as const,
             targetUrl: `https://maps.google.com/?q=${encodeURIComponent(
-              event?.address || 'Condomínio PIN Internacional Guarulhos, Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'
+              event?.address || 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos'
             )}`,
             openInNewTab: true,
             x: 15,
@@ -1055,9 +1055,9 @@ export const PublicInvitation: React.FC<Props> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(
-                          `${event?.location || 'Condomínio PIN Internacional Guarulhos'}, ${event?.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'}`
-                        )}`;
+                        const addrText = event?.address || 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
+                        const query = event?.location && !addrText.includes(event.location) ? `${event.location}, ${addrText}` : addrText;
+                        const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(query)}`;
                         window.open(mapsUrl, '_blank', 'noopener,noreferrer');
                       }}
                       className="w-full py-2 px-3 sm:py-2.5 sm:px-3.5 bg-white/95 hover:bg-white active:scale-95 text-teal-900 rounded-xl font-bold text-xs shadow-md flex items-center justify-center gap-1.5 cursor-pointer transition-all border border-teal-200"
@@ -1149,9 +1149,9 @@ export const PublicInvitation: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => {
-                const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(
-                  `${event?.location || 'Condomínio PIN Internacional Guarulhos'}, ${event?.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'}`
-                )}`;
+                const addrText = event?.address || 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
+                const query = event?.location && !addrText.includes(event.location) ? `${event.location}, ${addrText}` : addrText;
+                const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(query)}`;
                 window.open(mapsUrl, '_blank', 'noopener,noreferrer');
               }}
               className="min-h-11 py-2 px-2 sm:px-3 bg-white hover:bg-slate-50 text-teal-950 rounded-xl text-xs sm:text-[13px] font-bold border border-teal-200/90 shadow-sm flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-[0.98] text-center leading-tight"
@@ -1163,17 +1163,8 @@ export const PublicInvitation: React.FC<Props> = ({
         </div>
 
         {/* Rodapé delicado */}
-        <div className="text-center text-[10px] sm:text-[11px] text-pink-700/80 font-semibold pt-1">
-          Aniversário da Lorena • 10/01/2027 a partir das 16h
-        </div>
-
-        <div className="text-center pt-1.5 pb-2">
-          <a
-            href="/roteiro"
-            className="text-[10px] text-slate-400 hover:text-slate-600 transition underline inline-flex items-center gap-1 cursor-pointer"
-          >
-            <span>📄 Ver Roteiro &amp; Prompts em PDF (Vídeo IA)</span>
-          </a>
+        <div className="text-center text-[10px] sm:text-[11px] text-pink-700/80 font-semibold pt-1 pb-2">
+          {event?.title || 'Aniversário da Lorena'} • {event?.date ? formatDateBR(event.date) : '09/01/2027'} {event?.time || '17h'}
         </div>
       </div>
 

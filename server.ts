@@ -111,10 +111,10 @@ function getInitialData(): DatabaseSchema {
   const event1: CondoEvent = {
     id: 'evt-2026-seguranca',
     title: 'Aniversário da Lorena',
-    date: '2027-01-10',
-    time: 'A partir das 16h',
+    date: '2027-01-09',
+    time: '17h',
     location: 'Condomínio PIN Internacional Guarulhos',
-    address: 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos',
+    address: 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos',
     bannerUrl: '/covers/default-cover.png',
     videoUrl: '/assets/aistudio/Lorena2027_de34466c.mp4',
     logoUrl: 'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=300&q=80',
@@ -123,7 +123,7 @@ function getInitialData(): DatabaseSchema {
     shareDescription: 'Assista ao vídeo e abra o convite para confirmar sua presença e ver como chegar.',
     requireJanitor: false,
     maxParticipants: 150,
-    confirmationDeadline: '2027-01-08',
+    confirmationDeadline: '2027-01-07',
     waitingListEnabled: true,
     status: 'active',
     coverHotspots: [
@@ -142,7 +142,7 @@ function getInitialData(): DatabaseSchema {
         id: 'hs-2',
         name: 'Saber Como Chegar',
         actionType: 'google_maps',
-        targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Condomínio PIN Internacional Guarulhos, Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'),
+        targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos'),
         openInNewTab: true,
         x: 52.5,
         y: 85.5,
@@ -489,19 +489,32 @@ function loadDatabase(): DatabaseSchema {
           ev.videoUrl = '/assets/aistudio/Lorena2027_de34466c.mp4';
           migrated = true;
         }
-        if (ev.location === 'Salão Happy Day Kids') {
+        if (ev.date === '2027-01-10') {
+          ev.date = '2027-01-09';
+          if (ev.confirmationDeadline === '2027-01-08') {
+            ev.confirmationDeadline = '2027-01-07';
+          }
+          migrated = true;
+        }
+        if (ev.time === 'A partir das 16h' || ev.time === 'Às 17 horas') {
+          ev.time = '17h';
+          migrated = true;
+        }
+        if (ev.location === 'Salão Happy Day Kids' || (ev.location && ev.location.includes('Rua Cachoeira'))) {
           ev.location = 'Condomínio PIN Internacional Guarulhos';
           migrated = true;
         }
-        if (ev.address && ev.address.includes('Rua Cachoeira')) {
-          ev.address = 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos';
+        if (
+          ev.address &&
+          (ev.address.includes('Rua Cachoeira') || ev.address === 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos')
+        ) {
+          ev.address = 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
           if (ev.coverHotspots && Array.isArray(ev.coverHotspots)) {
-            const fullQuery = `${ev.location ? ev.location + ', ' : ''}${ev.address}`;
             ev.coverHotspots = ev.coverHotspots.map((hs) => {
               if (hs.actionType === 'google_maps') {
                 return {
                   ...hs,
-                  targetUrl: `https://maps.google.com/?q=${encodeURIComponent(fullQuery)}`
+                  targetUrl: `https://maps.google.com/?q=${encodeURIComponent(ev.address)}`
                 };
               }
               return hs;
@@ -2023,9 +2036,9 @@ function generateOgSvg(params: {
 }): string {
   const title = params.shareTitle || params.eventTitle || 'Aniversário da Lorena';
   const desc = params.shareDescription || 'Convite Especial - Aniversário da Lorena. Confirme sua presença.';
-  const dateFormatted = params.dateStr ? formatDateDisplay(params.dateStr) : '10 de Janeiro de 2027';
-  const timeFormatted = params.timeStr || 'A partir das 16h';
-  const location = params.locationStr || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos';
+  const dateFormatted = params.dateStr ? formatDateDisplay(params.dateStr) : '09 de Janeiro de 2027';
+  const timeFormatted = params.timeStr || '17h';
+  const location = params.locationStr || 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
   const isPersonalized = !!params.condoName;
 
   const escapeXml = (unsafe: string) =>

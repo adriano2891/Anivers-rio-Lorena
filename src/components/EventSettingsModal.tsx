@@ -38,7 +38,7 @@ const QUICK_COVER_PRESETS = [
   }
 ];
 
-export const DEFAULT_EVENT_ADDRESS = 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos';
+export const DEFAULT_EVENT_ADDRESS = 'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
 
 interface Props {
   isOpen: boolean;

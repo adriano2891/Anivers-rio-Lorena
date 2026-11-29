@@ -103,6 +103,8 @@ export const FullscreenRsvpModal: React.FC<FullscreenRsvpModalProps> = ({
   downloadCalendarFile
 }) => {
   const confettiFiredRef = useRef<string | null>(null);
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
+  const [downloadingPass, setDownloadingPass] = useState(false);
 
   // Explosão de confetes ao exibir o passe QR Code / confirmação de presença
   useEffect(() => {
@@ -134,15 +136,12 @@ export const FullscreenRsvpModal: React.FC<FullscreenRsvpModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !event) return null;
 
   const validGuests = (guestList || []).filter((g) => g.name && g.name.trim().length > 0);
   const totalPeople = Math.max(1, 1 + validGuests.length);
   const isCapacityReached = availableSlots <= 0;
   const isNearCapacity = availableSlots > 0 && availableSlots <= 20;
-
-  const [copiedShareLink, setCopiedShareLink] = useState(false);
-  const [downloadingPass, setDownloadingPass] = useState(false);
 
   const handleDownloadTicket = async () => {
     if (!invitation) return;
@@ -262,17 +261,24 @@ export const FullscreenRsvpModal: React.FC<FullscreenRsvpModalProps> = ({
       ctx.fillText('DATA & HORÁRIO:', 105, 955);
       ctx.fillStyle = '#334155';
       ctx.font = '16px system-ui, -apple-system, sans-serif';
-      ctx.fillText('10 de Janeiro de 2027 • a partir das 16h', 105, 982);
+      ctx.fillText(
+        `${event?.date ? formatDateBR(event.date) : '09/01/2027'} • ${event?.time || '17h'}`,
+        105,
+        982
+      );
 
       // Venue Footer
+      const passAddress =
+        event?.address ||
+        'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
+      const passVenue =
+        event?.location && !passAddress.includes(event.location)
+          ? `${event.location} • ${passAddress}`
+          : passAddress;
       ctx.textAlign = 'center';
       ctx.fillStyle = '#94a3b8';
       ctx.font = '13px system-ui, -apple-system, sans-serif';
-      ctx.fillText(
-        `${event?.location || 'Condomínio PIN Internacional Guarulhos'} • ${event?.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'}`,
-        400,
-        1060
-      );
+      ctx.fillText(passVenue, 400, 1060);
 
       canvas.toBlob((blob) => {
         if (!blob) throw new Error('Blob generation failed');
@@ -354,7 +360,7 @@ export const FullscreenRsvpModal: React.FC<FullscreenRsvpModalProps> = ({
               {showSuccessCard ? 'Presença Confirmada 🎉' : 'Confirmar Presença'}
             </h1>
             <p className="text-[10px] text-pink-700 font-semibold truncate">
-              {event.title} • 10/01/2027
+              {event.title} • {event.date ? formatDateBR(event.date) : '09/01/2027'}
             </p>
           </div>
         </div>
@@ -532,14 +538,21 @@ export const FullscreenRsvpModal: React.FC<FullscreenRsvpModalProps> = ({
                   <div className="flex items-center justify-between gap-2 py-1 border-b border-pink-100">
                     <span className="text-slate-500 font-medium">Data & Horário:</span>
                     <span className="font-bold text-slate-900 text-right">
-                      10/01/2027 a partir das 16h
+                      {event?.date ? formatDateBR(event.date) : '09/01/2027'} • {event?.time || '17h'}
                     </span>
                   </div>
 
                   <div className="flex items-start justify-between gap-2 py-1">
                     <span className="text-slate-500 font-medium shrink-0">Local da Festa:</span>
                     <span className="font-bold text-slate-900 text-right pl-2">
-                      {event?.location ? `${event.location} • ` : ''}{event?.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'}
+                      {(() => {
+                        const addr =
+                          event?.address ||
+                          'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
+                        return event?.location && !addr.includes(event.location)
+                          ? `${event.location} • ${addr}`
+                          : addr;
+                      })()}
                     </span>
                   </div>
                 </div>
@@ -550,9 +563,14 @@ export const FullscreenRsvpModal: React.FC<FullscreenRsvpModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(
-                      `${event?.location || 'Condomínio PIN Internacional Guarulhos'}, ${event?.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'}`
-                    )}`;
+                    const addr =
+                      event?.address ||
+                      'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
+                    const query =
+                      event?.location && !addr.includes(event.location)
+                        ? `${event.location}, ${addr}`
+                        : addr;
+                    const mapsUrl = `https://maps.google.com/?q=${encodeURIComponent(query)}`;
                     window.open(mapsUrl, '_blank', 'noopener,noreferrer');
                   }}
                   className="w-full sm:flex-1 inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold py-3 px-4 rounded-xl transition shadow-xs text-xs sm:text-sm min-h-[44px] cursor-pointer"
@@ -648,13 +666,21 @@ export const FullscreenRsvpModal: React.FC<FullscreenRsvpModalProps> = ({
               <div className="mb-4 bg-white/90 border border-pink-200/80 rounded-2xl p-3 text-xs text-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
                 <div className="flex items-center gap-2">
                   <Calendar size={15} className="text-pink-600 shrink-0" />
-                  <span className="font-bold text-slate-900">10/01/2027 a partir das 16h</span>
+                  <span className="font-bold text-slate-900">
+                    {event?.date ? formatDateBR(event.date) : '09/01/2027'} • {event?.time || '17h'}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 text-slate-600 text-[11px] min-w-0">
                   <MapPin size={14} className="text-sky-600 shrink-0" />
                   <span className="truncate">
-                    {event?.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos'}
-                    {event?.location ? ` • ${event.location}` : ' • Condomínio PIN Internacional Guarulhos'}
+                    {(() => {
+                      const addr =
+                        event?.address ||
+                        'Avenida Rotary, número 1520, Vila das Bandeiras, em Guarulhos, no Condomínio PIN Internacional Guarulhos';
+                      return event?.location && !addr.includes(event.location)
+                        ? `${addr} • ${event.location}`
+                        : addr;
+                    })()}
                   </span>
                 </div>
               </div>
