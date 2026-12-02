@@ -26,7 +26,7 @@ import { updateEvent, createEvent, deleteEvent, changeAdminPassword, uploadImage
 const QUICK_COVER_PRESETS = [
   {
     name: 'Convite Oficial da Lorena (Principal)',
-    url: 'https://i.ibb.co/TMPmhB8c/chatgpt-12.png'
+    url: 'https://i.ibb.co/8gD4w6WJ/LIMK.png'
   },
   {
     name: 'Arte Lorena 99x210mm',

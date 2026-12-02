@@ -2,7 +2,7 @@ import { CondoEvent, Invitation, NotificationItem } from '../types';
 
 export const API_BASE = '/api';
 
-const LOCAL_STORAGE_KEY = 'ativa_app_db_v4';
+const LOCAL_STORAGE_KEY = 'ativa_app_db_v6';
 
 const INITIAL_FALLBACK_DB: {
   adminPin: string;
@@ -19,7 +19,7 @@ const INITIAL_FALLBACK_DB: {
       time: '17h',
       location: 'Condomínio PIN Internacional Guarulhos',
       address: 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos',
-      bannerUrl: 'https://i.ibb.co/TMPmhB8c/chatgpt-12.png',
+      bannerUrl: 'https://i.ibb.co/8gD4w6WJ/LIMK.png',
       videoUrl: '/assets/aistudio/lORENA_FINAL_36b5a50c.mp4',
       logoUrl: 'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=300&q=80',
       presentationText: 'Bem-vindo ao Aniversário da Lorena! Confirme sua presença abaixo.',
@@ -46,10 +46,10 @@ const INITIAL_FALLBACK_DB: {
           actionType: 'confirm_rsvp',
           targetUrl: '#formulario',
           openInNewTab: false,
-          x: 12.5,
-          y: 82.3,
-          width: 36.5,
-          height: 7.4
+          x: 2.0,
+          y: 92.5,
+          width: 31.0,
+          height: 6.8
         },
         {
           id: 'hs-2',
@@ -57,10 +57,10 @@ const INITIAL_FALLBACK_DB: {
           actionType: 'google_maps',
           targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos'),
           openInNewTab: true,
-          x: 51.2,
-          y: 82.3,
-          width: 36.5,
-          height: 7.4
+          x: 67.0,
+          y: 92.5,
+          width: 31.0,
+          height: 6.8
         }
       ]
     }
@@ -232,7 +232,7 @@ export async function createEvent(data: Partial<CondoEvent>): Promise<CondoEvent
     time: data.time || '17h',
     location: data.location || 'Condomínio PIN Internacional Guarulhos',
     address: data.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos',
-    bannerUrl: data.bannerUrl || 'https://i.ibb.co/TMPmhB8c/chatgpt-12.png',
+    bannerUrl: data.bannerUrl || 'https://i.ibb.co/8gD4w6WJ/LIMK.png',
     videoUrl: data.videoUrl || '/assets/aistudio/lORENA_FINAL_36b5a50c.mp4',
     logoUrl: data.logoUrl,
     presentationText: data.presentationText || '',

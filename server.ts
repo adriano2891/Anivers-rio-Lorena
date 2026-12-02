@@ -115,7 +115,7 @@ function getInitialData(): DatabaseSchema {
     time: '17h',
     location: 'Condomínio PIN Internacional Guarulhos',
     address: 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos',
-    bannerUrl: 'https://i.ibb.co/TMPmhB8c/chatgpt-12.png',
+    bannerUrl: 'https://i.ibb.co/8gD4w6WJ/LIMK.png',
     videoUrl: '/assets/aistudio/lORENA_FINAL_36b5a50c.mp4',
     logoUrl: 'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=300&q=80',
     presentationText: 'Bem-vindo ao Aniversário da Lorena! Assista ao vídeo e confirme sua presença.',
@@ -133,10 +133,10 @@ function getInitialData(): DatabaseSchema {
         actionType: 'confirm_rsvp',
         targetUrl: '#formulario',
         openInNewTab: false,
-        x: 12.5,
-        y: 82.3,
-        width: 36.5,
-        height: 7.4
+        x: 2.0,
+        y: 92.5,
+        width: 31.0,
+        height: 6.8
       },
       {
         id: 'hs-2',
@@ -144,10 +144,10 @@ function getInitialData(): DatabaseSchema {
         actionType: 'google_maps',
         targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos'),
         openInNewTab: true,
-        x: 51.2,
-        y: 82.3,
-        width: 36.5,
-        height: 7.4
+        x: 67.0,
+        y: 92.5,
+        width: 31.0,
+        height: 6.8
       }
     ],
     whatsappTemplates: { ...defaultTemplates },
@@ -480,16 +480,17 @@ function loadDatabase(): DatabaseSchema {
         if (
           !ev.bannerUrl ||
           ev.bannerUrl === 'https://i.ibb.co/ksBFdWSv/eeese.png' ||
+          ev.bannerUrl === 'https://i.ibb.co/TMPmhB8c/chatgpt-12.png' ||
           ev.bannerUrl === '/covers/default-cover.png'
         ) {
-          ev.bannerUrl = 'https://i.ibb.co/TMPmhB8c/chatgpt-12.png';
+          ev.bannerUrl = 'https://i.ibb.co/8gD4w6WJ/LIMK.png';
           if (ev.coverHotspots && Array.isArray(ev.coverHotspots)) {
             ev.coverHotspots = ev.coverHotspots.map((hs) => {
               if (hs.id === 'hs-1') {
-                return { ...hs, x: 12.5, y: 82.3, width: 36.5, height: 7.4 };
+                return { ...hs, x: 2.0, y: 92.5, width: 31.0, height: 6.8 };
               }
               if (hs.id === 'hs-2') {
-                return { ...hs, x: 51.2, y: 82.3, width: 36.5, height: 7.4 };
+                return { ...hs, x: 67.0, y: 92.5, width: 31.0, height: 6.8 };
               }
               return hs;
             });

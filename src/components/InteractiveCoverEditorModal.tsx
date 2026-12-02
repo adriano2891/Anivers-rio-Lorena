@@ -44,7 +44,7 @@ interface Props {
 const COVER_PRESETS = [
   {
     name: 'Convite Oficial da Lorena (Foto de Capa)',
-    url: 'https://i.ibb.co/TMPmhB8c/chatgpt-12.png',
+    url: 'https://i.ibb.co/8gD4w6WJ/LIMK.png',
     category: 'Oficial'
   },
   {

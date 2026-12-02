@@ -135,7 +135,13 @@ export const PublicInvitation: React.FC<Props> = ({
     directUrl: string;
     externalUrl?: string;
   } => {
-    const url = (rawUrl || '').trim() || '/assets/aistudio/lORENA_FINAL_36b5a50c.mp4';
+    const rawTrimmed = (rawUrl || '').trim();
+    const url =
+      !rawTrimmed ||
+      rawTrimmed === '/covers/convite-lorena.mp4' ||
+      rawTrimmed === '/assets/aistudio/Lorena2027_de34466c.mp4'
+        ? '/assets/aistudio/lORENA_FINAL_36b5a50c.mp4'
+        : rawTrimmed;
 
     // Google Drive detection
     const gDriveMatch = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([a-zA-Z0-9_-]+)/);
@@ -373,6 +379,23 @@ export const PublicInvitation: React.FC<Props> = ({
             const cached = localStorage.getItem('ativa_cached_public_event');
             if (cached) {
               const parsed = JSON.parse(cached);
+              if (
+                parsed?.event &&
+                (!parsed.event.videoUrl ||
+                  parsed.event.videoUrl === '/covers/convite-lorena.mp4' ||
+                  parsed.event.videoUrl === '/assets/aistudio/Lorena2027_de34466c.mp4')
+              ) {
+                parsed.event.videoUrl = '/assets/aistudio/lORENA_FINAL_36b5a50c.mp4';
+              }
+              if (
+                parsed?.event &&
+                (!parsed.event.bannerUrl ||
+                  parsed.event.bannerUrl === 'https://i.ibb.co/ksBFdWSv/eeese.png' ||
+                  parsed.event.bannerUrl === 'https://i.ibb.co/TMPmhB8c/chatgpt-12.png' ||
+                  parsed.event.bannerUrl === '/covers/default-cover.png')
+              ) {
+                parsed.event.bannerUrl = 'https://i.ibb.co/8gD4w6WJ/LIMK.png';
+              }
               setEvent(parsed.event);
               setConfirmedCount(parsed.confirmedParticipants || 0);
               setAvailableSlots(parsed.availableSlots || 50);
@@ -385,7 +408,7 @@ export const PublicInvitation: React.FC<Props> = ({
                 time: '17h',
                 location: 'Condomínio PIN Internacional Guarulhos',
                 address: 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos',
-                bannerUrl: 'https://i.ibb.co/TMPmhB8c/chatgpt-12.png',
+                bannerUrl: 'https://i.ibb.co/8gD4w6WJ/LIMK.png',
                 videoUrl: '/assets/aistudio/lORENA_FINAL_36b5a50c.mp4',
                 presentationText: 'Bem-vindo ao Aniversário da Lorena! Confirme sua presença abaixo.',
                 requireJanitor: false,
@@ -400,10 +423,10 @@ export const PublicInvitation: React.FC<Props> = ({
                     actionType: 'confirm_rsvp',
                     targetUrl: '#formulario',
                     openInNewTab: false,
-                    x: 12.5,
-                    y: 82.3,
-                    width: 36.5,
-                    height: 7.4
+                    x: 2.0,
+                    y: 92.5,
+                    width: 31.0,
+                    height: 6.8
                   },
                   {
                     id: 'hs-2',
@@ -411,10 +434,10 @@ export const PublicInvitation: React.FC<Props> = ({
                     actionType: 'google_maps',
                     targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos'),
                     openInNewTab: true,
-                    x: 51.2,
-                    y: 82.3,
-                    width: 36.5,
-                    height: 7.4
+                    x: 67.0,
+                    y: 92.5,
+                    width: 31.0,
+                    height: 6.8
                   }
                 ],
                 createdAt: '2026-08-28T02:43:42.858Z',
@@ -912,6 +935,7 @@ export const PublicInvitation: React.FC<Props> = ({
                 /* Direct Video (MP4 / WebM com Áudio da Lorena e faststart) */
                 <div className="relative w-full h-full flex items-center justify-center group" onClick={handleTogglePlay}>
                   <video
+                    key={videoSource.directUrl}
                     ref={videoRef}
                     src={videoSource.directUrl}
                     poster={event?.bannerUrl || '/covers/default-cover.png'}
