@@ -524,11 +524,11 @@ export const EventSettingsModal: React.FC<Props> = ({
                     type="text"
                     value={videoUrl}
                     onChange={(e) => setVideoUrl(e.target.value)}
-                    placeholder="/assets/aistudio/Lorena2027_de34466c.mp4 ou https://..."
+                    placeholder="/assets/aistudio/lORENA_FINAL_36b5a50c.mp4 ou https://..."
                     className="w-full bg-white border border-slate-300 rounded-xl p-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 font-mono"
                   />
                   <p className="text-[10px] text-slate-500 mt-1">
-                    Cole uma URL de vídeo MP4, link do YouTube ou deixe <code>/assets/aistudio/Lorena2027_de34466c.mp4</code> para usar o vídeo principal da Lorena.
+                    Cole uma URL de vídeo MP4, link do YouTube ou deixe <code>/assets/aistudio/lORENA_FINAL_36b5a50c.mp4</code> para usar o vídeo principal da Lorena.
                   </p>
                 </div>
               </div>

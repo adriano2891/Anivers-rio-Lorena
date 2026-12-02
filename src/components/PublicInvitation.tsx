@@ -135,7 +135,7 @@ export const PublicInvitation: React.FC<Props> = ({
     directUrl: string;
     externalUrl?: string;
   } => {
-    const url = (rawUrl || '').trim() || '/assets/aistudio/Lorena2027_de34466c.mp4';
+    const url = (rawUrl || '').trim() || '/assets/aistudio/lORENA_FINAL_36b5a50c.mp4';
 
     // Google Drive detection
     const gDriveMatch = url.match(/drive\.google\.com\/(?:file\/d\/|open\?id=)([a-zA-Z0-9_-]+)/);
@@ -143,7 +143,7 @@ export const PublicInvitation: React.FC<Props> = ({
       const fileId = gDriveMatch[1];
       return {
         type: 'direct',
-        directUrl: '/assets/aistudio/Lorena2027_de34466c.mp4',
+        directUrl: '/assets/aistudio/lORENA_FINAL_36b5a50c.mp4',
         externalUrl: url,
         embedUrl: `https://drive.google.com/file/d/${fileId}/preview`
       };
@@ -386,7 +386,7 @@ export const PublicInvitation: React.FC<Props> = ({
                 location: 'Condomínio PIN Internacional Guarulhos',
                 address: 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos',
                 bannerUrl: 'https://i.ibb.co/TMPmhB8c/chatgpt-12.png',
-                videoUrl: '/assets/aistudio/Lorena2027_de34466c.mp4',
+                videoUrl: '/assets/aistudio/lORENA_FINAL_36b5a50c.mp4',
                 presentationText: 'Bem-vindo ao Aniversário da Lorena! Confirme sua presença abaixo.',
                 requireJanitor: false,
                 maxParticipants: 150,

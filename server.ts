@@ -116,7 +116,7 @@ function getInitialData(): DatabaseSchema {
     location: 'Condomínio PIN Internacional Guarulhos',
     address: 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos',
     bannerUrl: 'https://i.ibb.co/TMPmhB8c/chatgpt-12.png',
-    videoUrl: '/assets/aistudio/Lorena2027_de34466c.mp4',
+    videoUrl: '/assets/aistudio/lORENA_FINAL_36b5a50c.mp4',
     logoUrl: 'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=300&q=80',
     presentationText: 'Bem-vindo ao Aniversário da Lorena! Assista ao vídeo e confirme sua presença.',
     shareTitle: 'Aniversário da Lorena (9 Anos) | Convite Especial',
@@ -503,9 +503,10 @@ function loadDatabase(): DatabaseSchema {
         if (
           !ev.videoUrl ||
           ev.videoUrl.includes('1-dC_G2Ir9rOsg__atp_mVhLdew1I6DAL') ||
-          ev.videoUrl === '/covers/convite-lorena.mp4'
+          ev.videoUrl === '/covers/convite-lorena.mp4' ||
+          ev.videoUrl === '/assets/aistudio/Lorena2027_de34466c.mp4'
         ) {
-          ev.videoUrl = '/assets/aistudio/Lorena2027_de34466c.mp4';
+          ev.videoUrl = '/assets/aistudio/lORENA_FINAL_36b5a50c.mp4';
           migrated = true;
         }
         if (ev.date === '2027-01-10') {
