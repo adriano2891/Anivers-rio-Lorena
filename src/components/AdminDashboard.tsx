@@ -443,6 +443,7 @@ export const AdminDashboard: React.FC<Props> = ({
       setInvitations((prev) => prev.filter((i) => i.id !== id));
       if (selectedInvitation?.id === id) {
         setIsDrawerOpen(false);
+        setSelectedInvitation(null);
       }
       setInvitationToDelete(null);
       triggerSaveSuccess('Convite removido do banco de dados com sucesso!');

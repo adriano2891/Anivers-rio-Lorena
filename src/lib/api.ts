@@ -409,57 +409,92 @@ function extractInvitationCandidatesFromJson(parsed: unknown, out: Invitation[])
   }
 }
 
+async function recordDeletedInvitationTombstone(id: string, code?: string): Promise<void> {
+  try {
+    const ref = doc(db, 'settings', 'deleted_invitations');
+    const snap = await getDoc(ref);
+    const existingData = snap.exists()
+      ? (snap.data() as { ids?: string[]; codes?: string[] })
+      : { ids: [], codes: [] };
+
+    const idsSet = new Set<string>(Array.isArray(existingData.ids) ? existingData.ids : []);
+    const codesSet = new Set<string>(Array.isArray(existingData.codes) ? existingData.codes : []);
+    if (id) idsSet.add(id);
+    if (code) codesSet.add(code.trim().toUpperCase());
+
+    await setDoc(ref, {
+      id: 'deleted_invitations',
+      ids: Array.from(idsSet).slice(-500),
+      codes: Array.from(codesSet).slice(-500),
+      updatedAt: new Date().toISOString()
+    });
+  } catch (err) {
+    console.warn('[Firebase Delete Tombstone] Warning recording deleted invitation:', err);
+  }
+}
+
 async function migrateLegacyInvitationsToFirestore(): Promise<void> {
   if (typeof window === 'undefined') return;
   try {
     const candidates: Invitation[] = [];
+    let shouldCheckLocal = false;
+    let shouldCheckServerApi = false;
 
-    // 1. Scan browser localStorage for any pre-Firebase saved invitations
+    // 1. Scan browser localStorage AT MOST ONCE per browser for any pre-Firebase saved invitations
     try {
-      for (let i = 0; i < window.localStorage.length; i++) {
-        const key = window.localStorage.key(i);
-        if (!key || key.startsWith('firebase:') || key === 'admin_session_token' || key === 'checkin_staff_auth') {
-          continue;
-        }
-        const raw = window.localStorage.getItem(key);
-        if (!raw || (!raw.startsWith('{') && !raw.startsWith('['))) continue;
-        try {
-          const parsed = JSON.parse(raw);
-          extractInvitationCandidatesFromJson(parsed, candidates);
-        } catch {
-          // ignore non-JSON
+      shouldCheckLocal = window.localStorage.getItem('ativa_legacy_migrated_v1') !== 'true';
+      if (shouldCheckLocal) {
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const key = window.localStorage.key(i);
+          if (!key || key.startsWith('firebase:') || key === 'admin_session_token' || key === 'checkin_staff_auth') {
+            continue;
+          }
+          const raw = window.localStorage.getItem(key);
+          if (!raw || (!raw.startsWith('{') && !raw.startsWith('['))) continue;
+          try {
+            const parsed = JSON.parse(raw);
+            extractInvitationCandidatesFromJson(parsed, candidates);
+          } catch {
+            // ignore non-JSON
+          }
         }
       }
     } catch {
       // ignore localStorage access restrictions
     }
 
-    // 2. Check legacy Express /api endpoint if running alongside server.ts (skipped cleanly on static hosts like Netlify)
+    // 2. Check legacy Express /api endpoint AT MOST ONCE globally (sentinel in Firestore)
     try {
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = controller ? setTimeout(() => controller.abort(), 1500) : null;
-      const evRes = await fetch('/api/events', {
-        signal: controller?.signal,
-        headers: { Accept: 'application/json' }
-      });
-      if (timer) clearTimeout(timer);
-      const ct = evRes.headers.get('content-type') || '';
-      if (evRes.ok && ct.includes('application/json')) {
-        const serverEvents = await evRes.json();
-        if (Array.isArray(serverEvents)) {
-          for (const srvEv of serverEvents) {
-            if (!srvEv?.id) continue;
-            try {
-              const invRes = await fetch(`/api/events/${encodeURIComponent(srvEv.id)}/invitations`, {
-                headers: { Accept: 'application/json' }
-              });
-              const invCt = invRes.headers.get('content-type') || '';
-              if (invRes.ok && invCt.includes('application/json')) {
-                const srvInvs = await invRes.json();
-                extractInvitationCandidatesFromJson(srvInvs, candidates);
+      const apiMigRef = doc(db, 'settings', 'legacy_api_migrated_v1');
+      const apiMigSnap = await getDoc(apiMigRef);
+      shouldCheckServerApi = !apiMigSnap.exists();
+
+      if (shouldCheckServerApi) {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 1500) : null;
+        const evRes = await fetch('/api/events', {
+          signal: controller?.signal,
+          headers: { Accept: 'application/json' }
+        });
+        if (timer) clearTimeout(timer);
+        const ct = evRes.headers.get('content-type') || '';
+        if (evRes.ok && ct.includes('application/json')) {
+          const serverEvents = await evRes.json();
+          if (Array.isArray(serverEvents)) {
+            for (const srvEv of serverEvents) {
+              if (!srvEv?.id) continue;
+              try {
+                const invRes = await fetch(`/api/events/${encodeURIComponent(srvEv.id)}/invitations`, {
+                  headers: { Accept: 'application/json' }
+                });
+                const invCt = invRes.headers.get('content-type') || '';
+                if (invRes.ok && invCt.includes('application/json')) {
+                  const srvInvs = await invRes.json();
+                  extractInvitationCandidatesFromJson(srvInvs, candidates);
+                }
+              } catch {
+                // ignore single event fetch error
               }
-            } catch {
-              // ignore single event fetch error
             }
           }
         }
@@ -468,56 +503,91 @@ async function migrateLegacyInvitationsToFirestore(): Promise<void> {
       // ignore when no Express backend is present (e.g. Netlify static hosting)
     }
 
-    if (candidates.length === 0) return;
+    if (candidates.length > 0) {
+      const [evSnap, invSnap, delSnap] = await Promise.all([
+        getDocs(query(collection(db, 'events'), limit(50))),
+        getDocs(query(collection(db, 'invitations'), limit(500))),
+        getDoc(doc(db, 'settings', 'deleted_invitations'))
+      ]);
 
-    const [evSnap, invSnap] = await Promise.all([
-      getDocs(query(collection(db, 'events'), limit(50))),
-      getDocs(query(collection(db, 'invitations'), limit(500)))
-    ]);
+      const deletedData = delSnap.exists()
+        ? (delSnap.data() as { ids?: string[]; codes?: string[] })
+        : { ids: [], codes: [] };
+      const deletedIds = new Set<string>(Array.isArray(deletedData.ids) ? deletedData.ids : []);
+      const deletedCodes = new Set<string>(
+        (Array.isArray(deletedData.codes) ? deletedData.codes : []).map((c) => c.trim().toUpperCase())
+      );
 
-    const validEventIds = new Set(evSnap.docs.map((d) => d.id));
-    const fallbackEventId = validEventIds.has(INITIAL_EVENT.id)
-      ? INITIAL_EVENT.id
-      : evSnap.docs[0]?.id || INITIAL_EVENT.id;
+      const validEventIds = new Set(evSnap.docs.map((d) => d.id));
+      const fallbackEventId = validEventIds.has(INITIAL_EVENT.id)
+        ? INITIAL_EVENT.id
+        : evSnap.docs[0]?.id || INITIAL_EVENT.id;
 
-    const existingIds = new Set<string>();
-    const existingCodes = new Set<string>();
-    invSnap.docs.forEach((d) => {
-      const data = d.data() as Invitation;
-      if (data?.id) existingIds.add(data.id);
-      if (data?.code) existingCodes.add(data.code.trim().toUpperCase());
-    });
-
-    const toInsert: Invitation[] = [];
-    const seenNewCodes = new Set<string>();
-    for (const rawInv of candidates) {
-      const cleanCode = (rawInv.code || '').trim().toUpperCase();
-      const targetEventId =
-        rawInv.eventId && validEventIds.has(rawInv.eventId) ? rawInv.eventId : fallbackEventId;
-      const cleanInv = sanitizeInvitationForFirestore({
-        ...rawInv,
-        eventId: targetEventId
+      const existingIds = new Set<string>();
+      const existingCodes = new Set<string>();
+      invSnap.docs.forEach((d) => {
+        const data = d.data() as Invitation;
+        if (data?.id) existingIds.add(data.id);
+        if (data?.code) existingCodes.add(data.code.trim().toUpperCase());
       });
-      if (
-        existingIds.has(cleanInv.id) ||
-        (cleanCode && (existingCodes.has(cleanCode) || seenNewCodes.has(cleanCode)))
-      ) {
-        continue;
+
+      const toInsert: Invitation[] = [];
+      const seenNewCodes = new Set<string>();
+      for (const rawInv of candidates) {
+        const cleanCode = (rawInv.code || '').trim().toUpperCase();
+        const targetEventId =
+          rawInv.eventId && validEventIds.has(rawInv.eventId) ? rawInv.eventId : fallbackEventId;
+        const cleanInv = sanitizeInvitationForFirestore({
+          ...rawInv,
+          eventId: targetEventId
+        });
+        if (
+          deletedIds.has(cleanInv.id) ||
+          (cleanCode && deletedCodes.has(cleanCode)) ||
+          existingIds.has(cleanInv.id) ||
+          (cleanCode && (existingCodes.has(cleanCode) || seenNewCodes.has(cleanCode)))
+        ) {
+          continue;
+        }
+        if (!validEventIds.has(cleanInv.eventId)) continue;
+        existingIds.add(cleanInv.id);
+        if (cleanCode) seenNewCodes.add(cleanCode);
+        toInsert.push(cleanInv);
       }
-      if (!validEventIds.has(cleanInv.eventId)) continue;
-      existingIds.add(cleanInv.id);
-      if (cleanCode) seenNewCodes.add(cleanCode);
-      toInsert.push(cleanInv);
+
+      if (toInsert.length > 0) {
+        for (let i = 0; i < toInsert.length; i += 400) {
+          const chunk = toInsert.slice(i, i + 400);
+          const batch = writeBatch(db);
+          for (const inv of chunk) {
+            batch.set(doc(db, 'invitations', inv.id), inv);
+          }
+          await batch.commit();
+        }
+      }
     }
 
-    if (toInsert.length > 0) {
-      for (let i = 0; i < toInsert.length; i += 400) {
-        const chunk = toInsert.slice(i, i + 400);
-        const batch = writeBatch(db);
-        for (const inv of chunk) {
-          batch.set(doc(db, 'invitations', inv.id), inv);
+    if (shouldCheckLocal) {
+      try {
+        window.localStorage.setItem('ativa_legacy_migrated_v1', 'true');
+      } catch {
+        // ignore
+      }
+    }
+
+    if (shouldCheckServerApi) {
+      try {
+        const apiMigRef = doc(db, 'settings', 'legacy_api_migrated_v1');
+        const recheck = await getDoc(apiMigRef);
+        if (!recheck.exists()) {
+          await setDoc(apiMigRef, {
+            id: 'legacy_api_migrated_v1',
+            seeded: true,
+            seededAt: new Date().toISOString()
+          });
         }
-        await batch.commit();
+      } catch {
+        // ignore concurrent creation
       }
     }
   } catch (err) {
@@ -1934,7 +2004,27 @@ export async function deleteInvitation(id: string): Promise<void> {
   await ensureSeeded();
   const path = `invitations/${id}`;
   try {
-    await deleteDoc(doc(db, 'invitations', id));
+    const ref = doc(db, 'invitations', id);
+    const snap = await getDoc(ref);
+    const code = snap.exists() ? (snap.data() as Invitation)?.code : undefined;
+
+    await deleteDoc(ref);
+    await recordDeletedInvitationTombstone(id, code);
+
+    // Best-effort sync deletion to legacy Express /api if present (ignored on static hosts like Netlify)
+    if (typeof window !== 'undefined') {
+      try {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 1500) : null;
+        await fetch(`/api/invitations/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          signal: controller?.signal
+        });
+        if (timer) clearTimeout(timer);
+      } catch {
+        // ignore on static hosting
+      }
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

@@ -146,11 +146,17 @@ service cloud.firestore {
           && data.keys().hasOnly(['id', 'pinHash', 'updatedAt'])
           && data.pinHash is string && data.pinHash.size() == 64 && data.pinHash.matches('^[a-f0-9]+$')
           && data.updatedAt is string && data.updatedAt.size() <= 64)
-        || (settingId in ['seed_v1', 'seed_v2', 'seed_v3']
+        || (settingId in ['seed_v1', 'seed_v2', 'seed_v3', 'legacy_api_migrated_v1']
           && data.keys().hasAll(['id', 'seeded', 'seededAt'])
           && data.keys().hasOnly(['id', 'seeded', 'seededAt'])
           && data.seeded is bool
           && data.seededAt is string && data.seededAt.size() <= 64)
+        || (settingId == 'deleted_invitations'
+          && data.keys().hasAll(['id', 'ids', 'codes', 'updatedAt'])
+          && data.keys().hasOnly(['id', 'ids', 'codes', 'updatedAt'])
+          && data.ids is list && data.ids.size() <= 500 && (data.ids.size() == 0 || data.ids[0] is string)
+          && data.codes is list && data.codes.size() <= 500 && (data.codes.size() == 0 || data.codes[0] is string)
+          && data.updatedAt is string && data.updatedAt.size() <= 64)
       );
     }
 
@@ -203,10 +209,10 @@ service cloud.firestore {
     }
 
     match /settings/{settingId} {
-      allow get: if settingId in ['admin', 'seed_v1', 'seed_v2', 'seed_v3'];
+      allow get: if settingId in ['admin', 'seed_v1', 'seed_v2', 'seed_v3', 'legacy_api_migrated_v1', 'deleted_invitations'];
       allow list: if false;
-      allow create: if settingId in ['admin', 'seed_v1', 'seed_v2', 'seed_v3'] && isValidSetting(settingId, incoming());
-      allow update: if settingId == 'admin' && isValidSetting(settingId, incoming()) && incoming().id == existing().id;
+      allow create: if settingId in ['admin', 'seed_v1', 'seed_v2', 'seed_v3', 'legacy_api_migrated_v1', 'deleted_invitations'] && isValidSetting(settingId, incoming());
+      allow update: if settingId in ['admin', 'deleted_invitations'] && isValidSetting(settingId, incoming()) && incoming().id == existing().id;
       allow delete: if false;
     }
   }
