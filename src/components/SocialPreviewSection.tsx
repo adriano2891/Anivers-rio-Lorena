@@ -158,15 +158,7 @@ export const SocialPreviewSection: React.FC<Props> = ({
   const activePreviewImage =
     coverSourceType === 'custom_image' && customImageUrl
       ? customImageUrl
-      : coverSourceType === 'event_banner' && event.bannerUrl
-      ? event.bannerUrl
-      : `/api/og-image/preview?title=${encodeURIComponent(shareTitle)}&desc=${encodeURIComponent(
-          shareDescription
-        )}&date=${encodeURIComponent(event.date)}&time=${encodeURIComponent(
-          event.time
-        )}&location=${encodeURIComponent(event.location)}${
-          selectedGuest ? `&condo=${encodeURIComponent(selectedGuest.condoName)}&manager=${encodeURIComponent(selectedGuest.managerName)}` : ''
-        }`;
+      : event.bannerUrl || '/covers/default-cover.png';
 
   // Computed personalized title & description
   const computedTitle = selectedGuest

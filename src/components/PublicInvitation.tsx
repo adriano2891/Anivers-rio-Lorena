@@ -32,7 +32,13 @@ import {
 import confetti from 'canvas-confetti';
 import QRCode from 'qrcode';
 import { Invitation, CondoEvent, AttendeeRole } from '../types';
-import { getInvitationByCode, submitRsvp, getActiveEventPublic, registerPublicInvitation } from '../lib/api';
+import {
+  getInvitationByCode,
+  submitRsvp,
+  getActiveEventPublic,
+  registerPublicInvitation,
+  subscribeToActiveEventPublic
+} from '../lib/api';
 import { formatPhone, formatDateBR, downloadCalendarFile, buildInvitationUrl } from '../lib/utils';
 import { AtivaLogo } from './AtivaLogo';
 import { InteractiveCoverViewer } from './InteractiveCoverViewer';
@@ -537,6 +543,24 @@ export const PublicInvitation: React.FC<Props> = ({
     }
 
     loadData();
+
+    let unsubLive: (() => void) | null = null;
+    if (mode === 'generic') {
+      unsubLive = subscribeToActiveEventPublic((data) => {
+        setEvent(data.event);
+        setConfirmedCount(data.confirmedParticipants);
+        setAvailableSlots(data.availableSlots);
+        try {
+          localStorage.setItem('ativa_cached_public_event', JSON.stringify(data));
+        } catch {
+          // ignore quota
+        }
+      });
+    }
+
+    return () => {
+      if (unsubLive) unsubLive();
+    };
   }, [code, mode]);
 
   // When invitation changes (e.g. after confirmation), generate its QR code

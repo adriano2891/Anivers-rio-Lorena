@@ -45,13 +45,15 @@ import {
 import { generateMarketingScriptPdf } from '../lib/marketingScriptPdf';
 import { Invitation, CondoEvent, NotificationItem, DashboardMetrics } from '../types';
 import {
-  fetchEvents,
   fetchInvitations,
-  fetchNotifications,
   deleteInvitation,
   updateInvitation,
   toggleCheckin,
-  loginAdmin
+  loginAdmin,
+  subscribeToEvents,
+  subscribeToEventInvitations,
+  subscribeToNotifications,
+  RealtimeInvitationChange
 } from '../lib/api';
 import {
   formatDateTimeBR,
@@ -150,6 +152,18 @@ export const AdminDashboard: React.FC<Props> = ({
     message: string;
     type: string;
   } | null>(null);
+  const liveToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showLiveToast = (toast: { title: string; message: string; type: string }, duration = 6000) => {
+    setLiveToast(toast);
+    if (liveToastTimerRef.current) {
+      clearTimeout(liveToastTimerRef.current);
+    }
+    liveToastTimerRef.current = setTimeout(() => {
+      setLiveToast(null);
+      liveToastTimerRef.current = null;
+    }, duration);
+  };
 
   // Global Database Save Confirmation Toast
   const [saveToast, setSaveToast] = useState<{
@@ -172,43 +186,37 @@ export const AdminDashboard: React.FC<Props> = ({
     setSaveToast({ type: 'error', message, onRetry });
   };
 
-  // Load initial data directly from database
-  const loadAllData = async () => {
-    try {
-      setLoading(true);
-      const allEvents = await fetchEvents();
-      setEvents(allEvents);
-
-      if (allEvents && allEvents.length > 0) {
-        // Sort events so most recently updated event is selected first
-        const sorted = [...allEvents].sort((a, b) => {
-          const timeA = new Date(a.updatedAt || a.createdAt || 0).getTime();
-          const timeB = new Date(b.updatedAt || b.createdAt || 0).getTime();
-          return timeB - timeA;
-        });
-
-        const current = activeEvent
-          ? sorted.find((e) => e.id === activeEvent.id) || sorted[0]
-          : sorted[0];
-        setActiveEvent(current);
-
-        const invs = await fetchInvitations(current.id);
-        setInvitations(invs);
-      }
-
-      const notifs = await fetchNotifications();
-      setNotifications(notifs);
-    } catch (err) {
-      console.error('Error loading data from server:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Subscribe to Events in Real Time (Firestore onSnapshot)
   useEffect(() => {
-    if (isAuthenticated) {
-      loadAllData();
-    }
+    if (!isAuthenticated) return;
+
+    let initialLoaded = false;
+    setLoading(true);
+
+    const unsubEvents = subscribeToEvents(
+      (allEvents) => {
+        setEvents(allEvents);
+        if (allEvents.length > 0) {
+          setActiveEvent((prevActive) => {
+            if (prevActive) {
+              return allEvents.find((e) => e.id === prevActive.id) || allEvents[0];
+            }
+            const activeOnly = allEvents.filter((e) => e.status === 'active');
+            return activeOnly[0] || allEvents[0];
+          });
+        } else if (!initialLoaded) {
+          setLoading(false);
+        }
+        initialLoaded = true;
+      },
+      (connected) => {
+        setIsLiveConnected(connected);
+      }
+    );
+
+    return () => {
+      unsubEvents();
+    };
   }, [isAuthenticated]);
 
   // Handle Event selection change
@@ -225,84 +233,84 @@ export const AdminDashboard: React.FC<Props> = ({
     }
   };
 
-  // Setup Real-Time Server-Sent Events (SSE)
+  // Subscribe to Active Event Invitations & Notifications in Real Time (Firestore onSnapshot)
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || !activeEvent?.id) return;
 
-    const eventSource = new EventSource('/api/events/live');
+    const eventId = activeEvent.id;
 
-    eventSource.onopen = () => {
-      setIsLiveConnected(true);
-    };
+    const unsubInvitations = subscribeToEventInvitations(
+      eventId,
+      (invs) => {
+        setInvitations(invs);
+        setSelectedInvitation((prevSelected) =>
+          prevSelected ? invs.find((i) => i.id === prevSelected.id) || prevSelected : null
+        );
+        setLoading(false);
+      },
+      (changes: RealtimeInvitationChange[]) => {
+        if (changes.length === 0) return;
+        const latest = changes[changes.length - 1];
+        const data = latest.invitation;
+        const famLabel = data.familyOrGroup || data.condoName || data.responsibleName || data.managerName || 'Convidado';
+        const respLabel = data.responsibleName || data.managerName || '';
+        const displayName = respLabel && respLabel !== famLabel ? `${famLabel} (${respLabel})` : famLabel;
 
-    eventSource.onmessage = (e) => {
-      try {
-        const payload = JSON.parse(e.data);
-        const { type, data } = payload;
-
-        if (type === 'invitation_viewed') {
-          setInvitations((prev) =>
-            prev.map((i) => (i.id === data.id ? { ...i, ...data } : i))
-          );
-          setLiveToast({
-            title: 'Convite Visualizado',
-            message: `${data.condoName} (${data.managerName}) abriu o link do convite.`,
-            type: 'viewed'
+        if (latest.type === 'added' && (data.status === 'confirmed' || data.status === 'checked_in')) {
+          showLiveToast({
+            title: 'Nova Confirmação Recebida! 🎉',
+            message: `${displayName} confirmou presença (${data.participantCount || 1} pessoas).`,
+            type: 'confirmed'
           });
-          setTimeout(() => setLiveToast(null), 5000);
-        } else if (type === 'invitation_rsvp') {
-          setInvitations((prev) =>
-            prev.map((i) => (i.id === data.id ? { ...i, ...data } : i))
-          );
+        } else if (latest.type === 'modified') {
           if (data.status === 'confirmed') {
-            setLiveToast({
+            showLiveToast({
               title: 'Nova Confirmação Recebida! 🎉',
-              message: `${data.condoName} confirmou presença (${data.participantCount} pessoas).`,
+              message: `${displayName} confirmou presença (${data.participantCount || 1} pessoas).`,
               type: 'confirmed'
             });
-          } else {
-            setLiveToast({
+          } else if (data.status === 'declined') {
+            showLiveToast({
               title: 'Resposta de Recusa',
-              message: `${data.condoName} informou que não participará.`,
+              message: `${displayName} informou que não participará.`,
               type: 'declined'
             });
-          }
-          setTimeout(() => setLiveToast(null), 6000);
-        } else if (type === 'invitation_created') {
-          setInvitations((prev) => {
-            if (prev.some((i) => i.id === data.id)) return prev;
-            return [data, ...prev];
-          });
-        } else if (type === 'invitation_updated' || type === 'invitation_checkin') {
-          setInvitations((prev) =>
-            prev.map((i) => (i.id === data.id ? { ...i, ...data } : i))
-          );
-        } else if (type === 'invitation_deleted') {
-          setInvitations((prev) => prev.filter((i) => i.id !== data.id));
-        } else if (type === 'batch_imported') {
-          if (activeEvent && data.eventId === activeEvent.id) {
-            fetchInvitations(activeEvent.id).then(setInvitations);
-          }
-        } else if (type === 'event_updated') {
-          setEvents((prev) => prev.map((ev) => (ev.id === data.id ? data : ev)));
-          if (activeEvent?.id === data.id) {
-            setActiveEvent(data);
+          } else if (data.status === 'viewed') {
+            showLiveToast({
+              title: 'Convite Visualizado',
+              message: `${displayName} abriu o link do convite.`,
+              type: 'viewed'
+            }, 5000);
+          } else if (data.status === 'checked_in') {
+            showLiveToast({
+              title: 'Check-in Realizado',
+              message: `${displayName} realizou check-in na recepção.`,
+              type: 'confirmed'
+            });
           }
         }
-
-        // Always refresh notifications
-        fetchNotifications().then(setNotifications);
-      } catch (err) {
-        console.error('SSE Message error:', err);
+      },
+      (connected) => {
+        setIsLiveConnected(connected);
       }
-    };
+    );
 
-    eventSource.onerror = () => {
-      setIsLiveConnected(false);
-    };
+    const unsubNotifications = subscribeToNotifications(
+      eventId,
+      (notifs) => {
+        setNotifications(notifs);
+      },
+      (connected) => {
+        if (connected) setIsLiveConnected(true);
+      }
+    );
 
     return () => {
-      eventSource.close();
+      unsubInvitations();
+      unsubNotifications();
+      if (liveToastTimerRef.current) {
+        clearTimeout(liveToastTimerRef.current);
+      }
     };
   }, [isAuthenticated, activeEvent?.id]);
 
@@ -696,6 +704,7 @@ export const AdminDashboard: React.FC<Props> = ({
               <NotificationsPopover
                 isOpen={isNotificationsOpen}
                 onClose={() => setIsNotificationsOpen(false)}
+                eventId={activeEvent.id}
                 notifications={notifications}
                 onUpdateNotifications={setNotifications}
                 onSelectInvitationCode={(code) => {
@@ -2132,11 +2141,10 @@ export const AdminDashboard: React.FC<Props> = ({
         event={activeEvent}
         invitationToEdit={invitationToEdit}
         onSuccess={(inv) => {
-          if (invitationToEdit) {
-            setInvitations((prev) => prev.map((i) => (i.id === inv.id ? inv : i)));
-          } else {
-            setInvitations((prev) => [inv, ...prev]);
-          }
+          setInvitations((prev) => {
+            const exists = prev.some((i) => i.id === inv.id);
+            return exists ? prev.map((i) => (i.id === inv.id ? inv : i)) : [inv, ...prev];
+          });
           triggerSaveSuccess('Convite salvo com sucesso no banco de dados!');
         }}
       />

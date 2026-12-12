@@ -1,0 +1,213 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key, minVal, maxVal) {
+      return !(key in data) || data[key] == null || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isValidTemplates(tpl) {
+      return tpl is map
+        && tpl.keys().hasAll(['confirmed', 'viewedNotConfirmed', 'notViewed', 'reminder', 'thankYou'])
+        && tpl.keys().hasOnly(['confirmed', 'viewedNotConfirmed', 'notViewed', 'reminder', 'thankYou'])
+        && tpl.confirmed is string && tpl.confirmed.size() <= 3000
+        && tpl.viewedNotConfirmed is string && tpl.viewedNotConfirmed.size() <= 3000
+        && tpl.notViewed is string && tpl.notViewed.size() <= 3000
+        && tpl.reminder is string && tpl.reminder.size() <= 3000
+        && tpl.thankYou is string && tpl.thankYou.size() <= 3000;
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'date', 'time', 'location', 'address',
+          'bannerUrl', 'logoUrl', 'presentationText', 'requireJanitor',
+          'maxParticipants', 'confirmationDeadline', 'waitingListEnabled',
+          'status', 'whatsappTemplates', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'date', 'time', 'location', 'address',
+          'bannerUrl', 'videoUrl', 'logoUrl', 'presentationText',
+          'shareImageUrl', 'shareTitle', 'shareDescription', 'coverHotspots',
+          'requireJanitor', 'maxParticipants', 'confirmationDeadline',
+          'waitingListEnabled', 'status', 'whatsappTemplates',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.date is string && data.date.size() >= 4 && data.date.size() <= 40
+        && data.time is string && data.time.size() >= 1 && data.time.size() <= 40
+        && data.location is string && data.location.size() <= 300
+        && data.address is string && data.address.size() <= 500
+        && data.bannerUrl is string && data.bannerUrl.size() <= 700000
+        && isOptionalString(data, 'videoUrl', 2000)
+        && data.logoUrl is string && data.logoUrl.size() <= 700000
+        && data.presentationText is string && data.presentationText.size() <= 2000
+        && isOptionalString(data, 'shareImageUrl', 700000)
+        && isOptionalString(data, 'shareTitle', 200)
+        && isOptionalString(data, 'shareDescription', 500)
+        && (!('coverHotspots' in data) || (data.coverHotspots is list && data.coverHotspots.size() <= 20 && (data.coverHotspots.size() == 0 || data.coverHotspots[0] is map)))
+        && data.requireJanitor is bool
+        && data.maxParticipants is number && data.maxParticipants >= 1 && data.maxParticipants <= 10000
+        && data.confirmationDeadline is string && data.confirmationDeadline.size() <= 40
+        && data.waitingListEnabled is bool
+        && data.status in ['active', 'archived', 'draft']
+        && isValidTemplates(data.whatsappTemplates)
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidInvitation(data) {
+      return data.keys().hasAll([
+          'id', 'code', 'eventId', 'condoName', 'managerName',
+          'whatsapp', 'attendeeRole', 'participantCount', 'status',
+          'viewCount', 'history', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'code', 'eventId', 'responsibleName', 'familyOrGroup',
+          'guestsNames', 'guestsList', 'adultsCount', 'childrenCount',
+          'specialNeeds', 'checkedInCount', 'checkInCode', 'checkedInGuests',
+          'checkedInBy', 'condoName', 'managerName', 'janitorName',
+          'whatsapp', 'attendeeRole', 'participantCount', 'status',
+          'viewCount', 'firstViewedAt', 'lastViewedAt', 'confirmedAt',
+          'declinedAt', 'checkedInAt', 'customShareImageUrl', 'internalNotes',
+          'history', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.code) && data.code.size() >= 2 && data.code.size() <= 32
+        && isValidId(data.eventId)
+        && isOptionalString(data, 'responsibleName', 200)
+        && isOptionalString(data, 'familyOrGroup', 200)
+        && isOptionalString(data, 'guestsNames', 1000)
+        && (!('guestsList' in data) || (data.guestsList is list && data.guestsList.size() <= 50 && (data.guestsList.size() == 0 || data.guestsList[0] is map)))
+        && isOptionalNumber(data, 'adultsCount', 0, 50)
+        && isOptionalNumber(data, 'childrenCount', 0, 50)
+        && isOptionalString(data, 'specialNeeds', 1000)
+        && isOptionalNumber(data, 'checkedInCount', 0, 50)
+        && isOptionalString(data, 'checkInCode', 64)
+        && (!('checkedInGuests' in data) || (data.checkedInGuests is list && data.checkedInGuests.size() <= 50 && (data.checkedInGuests.size() == 0 || data.checkedInGuests[0] is string)))
+        && isOptionalString(data, 'checkedInBy', 150)
+        && data.condoName is string && data.condoName.size() <= 200
+        && data.managerName is string && data.managerName.size() <= 200
+        && isOptionalString(data, 'janitorName', 1000)
+        && data.whatsapp is string && data.whatsapp.size() <= 40
+        && data.attendeeRole in ['none', 'manager', 'janitor', 'both']
+        && data.participantCount is number && data.participantCount >= 0 && data.participantCount <= 50
+        && data.status in ['not_viewed', 'viewed', 'pending', 'confirmed', 'declined', 'cancelled', 'checked_in']
+        && data.viewCount is number && data.viewCount >= 0 && data.viewCount <= 100000
+        && isOptionalString(data, 'firstViewedAt', 64)
+        && isOptionalString(data, 'lastViewedAt', 64)
+        && isOptionalString(data, 'confirmedAt', 64)
+        && isOptionalString(data, 'declinedAt', 64)
+        && isOptionalString(data, 'checkedInAt', 64)
+        && isOptionalString(data, 'customShareImageUrl', 700000)
+        && isOptionalString(data, 'internalNotes', 2000)
+        && data.history is list && data.history.size() <= 200 && (data.history.size() == 0 || data.history[0] is map)
+        && data.createdAt is string && data.createdAt.size() <= 64
+        && data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'eventId', 'title', 'message', 'timestamp', 'type', 'read'])
+        && data.keys().hasOnly(['id', 'eventId', 'title', 'message', 'timestamp', 'type', 'invitationCode', 'read'])
+        && isValidId(data.id)
+        && isValidId(data.eventId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1000
+        && data.timestamp is string && data.timestamp.size() <= 64
+        && data.type in ['confirmed', 'declined', 'viewed', 'check_in', 'limit_reached', 'info']
+        && isOptionalString(data, 'invitationCode', 64)
+        && data.read is bool;
+    }
+
+    function isValidSetting(settingId, data) {
+      return data.id == settingId && (
+        (settingId == 'admin'
+          && data.keys().hasAll(['id', 'pinHash', 'updatedAt'])
+          && data.keys().hasOnly(['id', 'pinHash', 'updatedAt'])
+          && data.pinHash is string && data.pinHash.size() == 64 && data.pinHash.matches('^[a-f0-9]+$')
+          && data.updatedAt is string && data.updatedAt.size() <= 64)
+        || (settingId == 'seed_v1'
+          && data.keys().hasAll(['id', 'seeded', 'seededAt'])
+          && data.keys().hasOnly(['id', 'seeded', 'seededAt'])
+          && data.seeded is bool
+          && data.seededAt is string && data.seededAt.size() <= 64)
+      );
+    }
+
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    match /events/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if request.query.limit <= 100;
+      allow create: if isValidId(eventId)
+        && incoming().id == eventId
+        && isValidEvent(incoming());
+      allow update: if isValidId(eventId)
+        && isValidEvent(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(eventId) && existing().status != 'active';
+    }
+
+    match /invitations/{invitationId} {
+      allow get: if isValidId(invitationId);
+      allow list: if request.query.limit <= 500;
+      allow create: if isValidId(invitationId)
+        && incoming().id == invitationId
+        && isValidInvitation(incoming())
+        && exists(/databases/$(database)/documents/events/$(incoming().eventId));
+      allow update: if isValidId(invitationId)
+        && isValidInvitation(incoming())
+        && incoming().id == existing().id
+        && incoming().code == existing().code
+        && incoming().eventId == existing().eventId
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(invitationId) && existing().eventId is string;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId);
+      allow list: if request.query.limit <= 200;
+      allow create: if isValidId(notificationId)
+        && incoming().id == notificationId
+        && isValidNotification(incoming())
+        && exists(/databases/$(database)/documents/events/$(incoming().eventId));
+      allow update: if isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().id == existing().id
+        && incoming().eventId == existing().eventId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isValidId(notificationId) && existing().eventId is string;
+    }
+
+    match /settings/{settingId} {
+      allow get: if settingId in ['admin', 'seed_v1'];
+      allow list: if false;
+      allow create: if settingId in ['admin', 'seed_v1'] && isValidSetting(settingId, incoming());
+      allow update: if settingId == 'admin' && isValidSetting(settingId, incoming()) && incoming().id == existing().id;
+      allow delete: if false;
+    }
+  }
+}

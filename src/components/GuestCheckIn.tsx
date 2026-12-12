@@ -34,6 +34,8 @@ import {
   undoGuestCheckIn,
   searchCheckInGuests,
   loginAdmin,
+  subscribeToEvents,
+  subscribeToEventInvitations,
   CheckInVerifyResponse,
   CheckInAttendeeItem
 } from '../lib/api';
@@ -188,10 +190,54 @@ export const GuestCheckIn: React.FC<Props> = ({
   };
 
   useEffect(() => {
-    if (isAuthenticated) {
-      refreshLists();
+    if (!isAuthenticated) return;
+    refreshLists();
+
+    let unsubInvs: (() => void) | null = null;
+    let activeEvtId: string | null = initialEvent?.id || null;
+
+    const attachInvListener = (evtId: string) => {
+      if (unsubInvs) unsubInvs();
+      unsubInvs = subscribeToEventInvitations(evtId, (all) => {
+        const confirmed = all.filter((i) => i.status === 'confirmed' || i.status === 'checked_in');
+        setRecentCheckIns(
+          confirmed
+            .filter((i) => i.status === 'checked_in')
+            .sort((a, b) => new Date(b.checkedInAt || 0).getTime() - new Date(a.checkedInAt || 0).getTime())
+            .slice(0, 15)
+        );
+        const q = searchQuery.toLowerCase().trim();
+        setSearchResults(
+          confirmed.filter((i) => {
+            if (!q) return true;
+            const resp = (i.responsibleName || i.managerName || '').toLowerCase();
+            const fam = (i.familyOrGroup || i.condoName || '').toLowerCase();
+            const guests = (i.guestsNames || i.janitorName || '').toLowerCase();
+            const c = (i.code || '').toLowerCase();
+            return resp.includes(q) || fam.includes(q) || guests.includes(q) || c.includes(q);
+          })
+        );
+      });
+    };
+
+    if (activeEvtId) {
+      attachInvListener(activeEvtId);
     }
-  }, [isAuthenticated]);
+
+    const unsubEvents = subscribeToEvents((evts) => {
+      if (evts.length === 0) return;
+      const chosen = evts.find((e) => e.status === 'active') || evts[0];
+      if (chosen && chosen.id !== activeEvtId) {
+        activeEvtId = chosen.id;
+        attachInvListener(chosen.id);
+      }
+    });
+
+    return () => {
+      unsubEvents();
+      if (unsubInvs) unsubInvs();
+    };
+  }, [isAuthenticated, initialEvent?.id]);
 
   // Search Debounce
   useEffect(() => {

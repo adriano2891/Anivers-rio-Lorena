@@ -16,6 +16,7 @@ import { markNotificationRead, markAllNotificationsRead, clearAllNotifications }
 interface Props {
   isOpen: boolean;
   onClose: () => void;
+  eventId?: string;
   notifications: NotificationItem[];
   onSelectInvitationCode?: (code: string) => void;
   onUpdateNotifications: (notifs: NotificationItem[]) => void;
@@ -24,6 +25,7 @@ interface Props {
 export const NotificationsPopover: React.FC<Props> = ({
   isOpen,
   onClose,
+  eventId,
   notifications,
   onSelectInvitationCode,
   onUpdateNotifications
@@ -33,12 +35,12 @@ export const NotificationsPopover: React.FC<Props> = ({
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   const handleMarkAllRead = async () => {
-    await markAllNotificationsRead();
+    await markAllNotificationsRead(eventId);
     onUpdateNotifications(notifications.map((n) => ({ ...n, read: true })));
   };
 
   const handleClearAll = async () => {
-    await clearAllNotifications();
+    await clearAllNotifications(eventId);
     onUpdateNotifications([]);
   };
 

@@ -1,331 +1,369 @@
-import { CondoEvent, Invitation, NotificationItem } from '../types';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  where,
+  limit,
+  onSnapshot,
+  writeBatch,
+  QuerySnapshot,
+  DocumentData,
+  Unsubscribe
+} from 'firebase/firestore';
+import { db, OperationType, handleFirestoreError, stripUndefined } from './firebase';
+import { CondoEvent, Invitation, NotificationItem, WhatsAppTemplates } from '../types';
 
 export const API_BASE = '/api';
 
-const LOCAL_STORAGE_KEY = 'ativa_app_db_v6';
+const DEFAULT_TEMPLATES: WhatsAppTemplates = {
+  confirmed:
+    'Olá, {Responsavel}! 🎉\n\nQue alegria ter a sua confirmação para o {Evento}!\nEstamos muito felizes em celebrar esse momento especial com {Familia}.\n\n📅 Data: {Data}\n🕐 Horário: {Horario}\n📍 Local: {Local}\n📌 Endereço: {Endereco}\n\n👥 Total de pessoas confirmadas: {TotalPessoas} ({Adultos} adultos, {Criancas} crianças)\n\nAté lá com muito carinho e comemoração! ✨',
+  viewedNotConfirmed:
+    'Olá, {Responsavel}! 🌸\n\nPassando para saber se conseguiu abrir o convite especial para o {Evento}.\n\nA presença de vocês será muito especial para nós!\n\nAssista ao vídeo e abra o convite para confirmar sua presença e ver como chegar:\n👉 {Link}\n\nQualquer dúvida estamos à disposição! 💕',
+  notViewed:
+    'Olá, {Responsavel}! 🎂✨\n\nVocê e {Familia} são nossos convidados de honra para o {Evento}!\n\nAssista ao vídeo e abra o convite para confirmar sua presença e ver como chegar:\n👉 {Link}\n\n📅 Data: {Data}\n🕐 Horário: {Horario}\n📍 Local: {Local} ({Endereco})\n\nEsperamos muito por vocês! 💖',
+  reminder:
+    'Olá, {Responsavel}! 🎈\n\nLembrando com carinho que o {Evento} está chegando!\n\n📅 Data: {Data}\n🕐 Horário: {Horario}\n📍 Local: {Local}\n📌 Endereço: {Endereco}\n\nAbra o convite para confirmar sua presença e ver como chegar:\n👉 {Link}\n\nNos vemos na festa! 🎉',
+  thankYou:
+    'Olá, {Responsavel}! 💖\n\nAgradecemos de todo coração a presença de vocês no {Evento}! Foi um dia inesquecível e repleto de alegria graças ao carinho de todos. Um grande abraço com muito amor! 🎂✨'
+};
 
-const INITIAL_FALLBACK_DB: {
-  adminPin: string;
-  events: CondoEvent[];
-  invitations: Invitation[];
-  notifications: NotificationItem[];
-} = {
-  adminPin: 'admin123',
-  events: [
+const DEFAULT_EVENT_ADDRESS =
+  'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos';
+
+const INITIAL_EVENT: CondoEvent = {
+  id: 'evt-2026-seguranca',
+  title: 'Aniversário da Lorena',
+  date: '2027-01-09',
+  time: '17h',
+  location: 'Condomínio PIN Internacional Guarulhos',
+  address: DEFAULT_EVENT_ADDRESS,
+  bannerUrl: 'https://i.ibb.co/8gD4w6WJ/LIMK.png',
+  videoUrl: '/assets/aistudio/lORENA_FINAL_36b5a50c.mp4',
+  logoUrl: 'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=300&q=80',
+  presentationText: 'Bem-vindo ao Aniversário da Lorena! Assista ao vídeo e confirme sua presença.',
+  shareTitle: 'Aniversário da Lorena (9 Anos) | Convite Especial',
+  shareDescription: 'Assista ao vídeo e abra o convite para confirmar sua presença e ver como chegar.',
+  requireJanitor: false,
+  maxParticipants: 150,
+  confirmationDeadline: '2027-01-07',
+  waitingListEnabled: true,
+  status: 'active',
+  whatsappTemplates: { ...DEFAULT_TEMPLATES },
+  createdAt: '2026-08-28T02:43:42.858Z',
+  updatedAt: '2026-09-24T07:07:28.578Z',
+  coverHotspots: [
     {
-      id: 'evt-2026-seguranca',
-      title: 'Aniversário da Lorena',
-      date: '2027-01-09',
-      time: '17h',
-      location: 'Condomínio PIN Internacional Guarulhos',
-      address: 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos',
-      bannerUrl: 'https://i.ibb.co/8gD4w6WJ/LIMK.png',
-      videoUrl: '/assets/aistudio/lORENA_FINAL_36b5a50c.mp4',
-      logoUrl: 'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=300&q=80',
-      presentationText: 'Bem-vindo ao Aniversário da Lorena! Confirme sua presença abaixo.',
-      shareTitle: 'Aniversário da Lorena | Confirmação de Presença',
-      shareDescription: 'Convite Especial - Aniversário da Lorena. Confirme sua presença.',
-      requireJanitor: false,
-      maxParticipants: 150,
-      confirmationDeadline: '2027-01-07',
-      waitingListEnabled: true,
-      status: 'active',
-      whatsappTemplates: {
-        confirmed: 'Olá, {Nome}! 🎉\n\nRecebemos com muita alegria a confirmação para o {Evento}!\nSerá maravilhoso celebrar esse momento especial com você e sua família.\n\n📅 Data: {Data}\n🕐 Horário: {Horario}\n📍 Local: {Local}\n📌 Endereço: {Endereco}\n\nEsperamos por vocês!',
-        viewedNotConfirmed: 'Olá, {Nome}! Tudo bem?\n\nPassando com carinho para lembrar do convite para o {Evento}.\n\nA presença de vocês tornará a festa da Lorena ainda mais encantadora!\n\nConfirme sua presença no link abaixo:\n{Link}\n\nQualquer dúvida estamos à disposição! 🎈',
-        notViewed: 'Olá, {Nome}! Você é nosso convidado de honra!\n\nPreparamos com muito amor o convite do {Evento}.\n\nPara conferir os detalhes e confirmar a presença de sua família, acesse:\n{Link}\n\nEsperamos você! 🎂✨',
-        reminder: 'Olá, {Nome}! O grande dia está chegando! 🎈\n\nLembramos que o {Evento} acontecerá em breve:\n📅 Data: {Data}\n🕐 Horário: {Horario}\n📍 Local: {Local}\n\nSeu passe com QR Code para entrada no dia:\n{Link}\n\nAté logo!',
-        thankYou: 'Olá, {Nome}! Agradecemos imensamente a sua presença no {Evento}. Foi inesquecível ter vocês comemorando esse dia tão especial com a Lorena! 💖🎉'
-      },
-      createdAt: '2026-08-28T02:43:42.858Z',
-      updatedAt: '2026-09-08T23:48:00.000Z',
-      coverHotspots: [
-        {
-          id: 'hs-1',
-          name: 'Confirmar Presença',
-          actionType: 'confirm_rsvp',
-          targetUrl: '#formulario',
-          openInNewTab: false,
-          x: 2.0,
-          y: 92.5,
-          width: 31.0,
-          height: 6.8
-        },
-        {
-          id: 'hs-2',
-          name: 'Saber Como Chegar',
-          actionType: 'google_maps',
-          targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent('Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos'),
-          openInNewTab: true,
-          x: 67.0,
-          y: 92.5,
-          width: 31.0,
-          height: 6.8
-        }
-      ]
-    }
-  ],
-  invitations: [
+      id: 'hs-1',
+      name: 'Confirmar Presença',
+      actionType: 'confirm_rsvp',
+      targetUrl: '#formulario',
+      openInNewTab: false,
+      x: 2,
+      y: 92.5,
+      width: 31,
+      height: 6.8
+    },
     {
-      id: 'inv-1788327021288-0k12',
-      code: 'TQLBX2',
-      eventId: 'evt-2026-seguranca',
-      condoName: 'sol',
-      managerName: 'Adriano',
-      janitorName: 'Antonio',
-      whatsapp: '(11) 93473-9629',
-      attendeeRole: 'both',
-      participantCount: 2,
-      status: 'confirmed',
-      viewCount: 1,
-      firstViewedAt: '2026-09-02T05:30:21.288Z',
-      lastViewedAt: '2026-09-02T05:30:21.288Z',
-      confirmedAt: '2026-09-02T05:30:21.288Z',
-      declinedAt: null,
-      checkedInAt: null,
-      internalNotes: 'Inscrição via Link Geral',
-      history: [
-        {
-          id: 'h-1',
-          timestamp: '2026-09-02T05:30:21.288Z',
-          type: 'created',
-          description: 'Convite gerado automaticamente via Formulário Geral'
-        },
-        {
-          id: 'h-2',
-          timestamp: '2026-09-02T05:30:21.288Z',
-          type: 'confirmed',
-          description: 'Presença confirmada pelo formulário aberto: Síndico e Zelador (2 pessoas)'
-        }
-      ],
-      createdAt: '2026-09-02T05:30:21.288Z',
-      updatedAt: '2026-09-02T05:30:58.775Z'
-    }
-  ],
-  notifications: [
-    {
-      id: 'notif-1788327021331',
-      eventId: 'evt-2026-seguranca',
-      title: 'Nova Inscrição (Formulário Geral)',
-      message: 'sol (Adriano) confirmou presença pelo link geral (2 pessoas).',
-      timestamp: '2026-09-02T05:30:21.288Z',
-      type: 'confirmed',
-      invitationCode: 'TQLBX2',
-      read: false
+      id: 'hs-2',
+      name: 'Saber Como Chegar',
+      actionType: 'google_maps',
+      targetUrl: 'https://maps.google.com/?q=' + encodeURIComponent(DEFAULT_EVENT_ADDRESS),
+      openInNewTab: true,
+      x: 67,
+      y: 92.5,
+      width: 31,
+      height: 6.8
     }
   ]
 };
 
-function getLocalDb() {
-  try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.events)) {
-        return parsed;
+const INITIAL_INVITATIONS: Invitation[] = [
+  {
+    id: 'inv-1788327021288-0k12',
+    code: 'TQLBX2',
+    eventId: 'evt-2026-seguranca',
+    responsibleName: 'Adriano',
+    familyOrGroup: 'Família Sol',
+    guestsNames: 'Antonio',
+    adultsCount: 2,
+    childrenCount: 0,
+    specialNeeds: '',
+    condoName: 'Família Sol',
+    managerName: 'Adriano',
+    janitorName: 'Antonio',
+    whatsapp: '(11) 93473-9629',
+    attendeeRole: 'both',
+    participantCount: 2,
+    status: 'confirmed',
+    viewCount: 1,
+    firstViewedAt: '2026-09-02T05:30:21.288Z',
+    lastViewedAt: '2026-09-02T05:30:21.288Z',
+    confirmedAt: '2026-09-02T05:30:21.288Z',
+    declinedAt: null,
+    checkedInAt: null,
+    internalNotes: 'Inscrição via Link Geral',
+    history: [
+      {
+        id: 'h-1788327021288-1',
+        timestamp: '2026-09-02T05:30:21.288Z',
+        type: 'created',
+        description: 'Convite gerado automaticamente via Formulário Geral'
+      },
+      {
+        id: 'h-1788327021288-2',
+        timestamp: '2026-09-02T05:30:21.288Z',
+        type: 'confirmed',
+        description: 'Presença confirmada pelo formulário aberto: Síndico e Zelador (2 pessoas)'
+      },
+      {
+        id: 'h-1788327058775',
+        timestamp: '2026-09-02T05:30:58.775Z',
+        type: 'whatsapp_opened',
+        description: 'Mensagem WhatsApp disparada/aberta (confirmed)'
       }
-    }
-  } catch {
-    // ignore
+    ],
+    createdAt: '2026-09-02T05:30:21.288Z',
+    updatedAt: '2026-09-02T05:30:58.775Z',
+    checkInCode: 'CHK-TQLBX2'
   }
-  saveLocalDb(INITIAL_FALLBACK_DB);
-  return INITIAL_FALLBACK_DB;
+];
+
+const INITIAL_NOTIFICATIONS: NotificationItem[] = [
+  {
+    id: 'notif-1788327021331',
+    eventId: 'evt-2026-seguranca',
+    title: 'Nova Inscrição (Formulário Geral)',
+    message: 'sol (Adriano) confirmou presença pelo link geral (2 pessoas).',
+    timestamp: '2026-09-02T05:30:21.288Z',
+    type: 'confirmed',
+    invitationCode: 'TQLBX2',
+    read: false
+  },
+  {
+    id: 'notif-1788324299581',
+    eventId: 'evt-2026-seguranca',
+    title: 'Inscrição confirmada (Formulário Geral)',
+    message: 'Vista (Adriano) confirmou presença via link público geral (2 pessoas).',
+    timestamp: '2026-09-02T04:44:59.548Z',
+    type: 'confirmed',
+    invitationCode: 'WTR3M8',
+    read: false
+  },
+  {
+    id: 'notif-1788321788115',
+    eventId: 'evt-2026-seguranca',
+    title: 'Nova Inscrição (Formulário Geral)',
+    message: 'sol (Adriano) confirmou presença pelo link geral (2 pessoas).',
+    timestamp: '2026-09-02T04:03:08.075Z',
+    type: 'confirmed',
+    invitationCode: 'WTR3M8',
+    read: false
+  },
+  {
+    id: 'notif-1',
+    eventId: 'evt-2026-seguranca',
+    title: 'Nova confirmação recebida',
+    message: 'Condomínio Grand Park Tower confirmou presença (2 participantes).',
+    timestamp: '2026-08-31T02:43:42.858Z',
+    type: 'confirmed',
+    invitationCode: 'PARK01',
+    read: true
+  },
+  {
+    id: 'notif-2',
+    eventId: 'evt-2026-seguranca',
+    title: 'Nova confirmação recebida',
+    message: 'Residencial Solar das Palmeiras confirmou presença (1 participante).',
+    timestamp: '2026-09-01T02:43:42.858Z',
+    type: 'confirmed',
+    invitationCode: 'SOL928',
+    read: false
+  },
+  {
+    id: 'notif-3',
+    eventId: 'evt-2026-seguranca',
+    title: 'Convite visualizado',
+    message: 'Edifício Bela Vista Plaza visualizou o convite.',
+    timestamp: '2026-09-01T08:43:42.858Z',
+    type: 'viewed',
+    invitationCode: 'BELA44',
+    read: false
+  }
+];
+
+function sanitizeId(raw: string, fallbackPrefix: string): string {
+  const cleaned = (raw || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  if (cleaned.length > 0) return cleaned.slice(0, 128);
+  return `${fallbackPrefix}-${Date.now()}`;
 }
 
-function saveLocalDb(db: any) {
-  try {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(db));
-  } catch (e) {
-    console.error('Failed to save to local storage', e);
-  }
+function clampStr(val: unknown, maxLen: number, fallback = ''): string {
+  if (typeof val !== 'string') return fallback;
+  return val.slice(0, maxLen);
 }
 
-async function requestApi<T>(
-  url: string,
-  options?: RequestInit
-): Promise<{ ok: boolean; data?: T; isFallback: boolean; error?: string }> {
-  try {
-    const res = await fetch(url, options);
-    const contentType = res.headers.get('content-type') || '';
-    if (contentType.includes('text/html') || res.status === 404) {
-      // Static host fallback (e.g. Netlify serving index.html for unknown paths)
-      return { ok: false, isFallback: true };
-    }
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      return { ok: false, isFallback: false, error: err.error || res.statusText };
-    }
-    const data = await res.json();
-    return { ok: true, data, isFallback: false };
-  } catch {
-    return { ok: false, isFallback: true };
-  }
-}
-
-export async function uploadImage(fileOrBase64: File | string, filename?: string): Promise<{ url: string; success: boolean }> {
-  let base64 = '';
-  let name = filename || 'image.png';
-
-  if (typeof fileOrBase64 === 'string') {
-    base64 = fileOrBase64;
-  } else {
-    name = fileOrBase64.name;
-    base64 = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = (e) => reject(e);
-      reader.readAsDataURL(fileOrBase64);
-    });
-  }
-
-  const result = await requestApi<{ url: string; success: boolean }>(`${API_BASE}/upload`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ image: base64, filename: name }),
-    cache: 'no-store'
-  });
-
-  if (result.ok && result.data) {
-    return result.data;
-  }
-  if (!result.isFallback && result.error) {
-    throw new Error(result.error);
-  }
-
-  // Fallback: return base64 Data URL directly
-  return { url: base64, success: true };
-}
-
-export async function fetchEvents(): Promise<CondoEvent[]> {
-  const result = await requestApi<CondoEvent[]>(`${API_BASE}/events`, { cache: 'no-store' });
-  if (result.ok && result.data) {
-    return result.data;
-  }
-  if (!result.isFallback && result.error) {
-    throw new Error(result.error);
-  }
-
-  const db = getLocalDb();
-  return db.events;
-}
-
-export async function createEvent(data: Partial<CondoEvent>): Promise<CondoEvent> {
-  const result = await requestApi<CondoEvent>(`${API_BASE}/events`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-    cache: 'no-store'
-  });
-
-  if (result.ok && result.data) {
-    return result.data;
-  }
-  if (!result.isFallback && result.error) {
-    throw new Error(result.error);
-  }
-
-  const db = getLocalDb();
-  const newEvent: CondoEvent = {
-    id: 'evt-' + Date.now(),
-    title: data.title || 'Aniversário da Lorena',
-    date: data.date || '2027-01-09',
-    time: data.time || '17h',
-    location: data.location || 'Condomínio PIN Internacional Guarulhos',
-    address: data.address || 'Av. Rotary, 1520 – Vila das Bandeiras, Guarulhos - Condomínio PIN Internacional Guarulhos',
-    bannerUrl: data.bannerUrl || 'https://i.ibb.co/8gD4w6WJ/LIMK.png',
-    videoUrl: data.videoUrl || '/assets/aistudio/lORENA_FINAL_36b5a50c.mp4',
-    logoUrl: data.logoUrl,
-    presentationText: data.presentationText || '',
-    shareTitle: data.shareTitle || data.title || 'Novo Evento',
-    shareDescription: data.shareDescription || '',
-    requireJanitor: data.requireJanitor !== false,
-    maxParticipants: data.maxParticipants || 50,
-    confirmationDeadline: data.confirmationDeadline,
-    waitingListEnabled: data.waitingListEnabled !== false,
-    status: data.status || 'active',
-    coverHotspots: data.coverHotspots || [],
-    whatsappTemplates: data.whatsappTemplates || INITIAL_FALLBACK_DB.events[0].whatsappTemplates,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
+function sanitizeEventForFirestore(ev: CondoEvent): CondoEvent {
+  const tpl = ev.whatsappTemplates || DEFAULT_TEMPLATES;
+  const cleanTemplates: WhatsAppTemplates = {
+    confirmed: clampStr(tpl.confirmed, 3000, DEFAULT_TEMPLATES.confirmed),
+    viewedNotConfirmed: clampStr(tpl.viewedNotConfirmed, 3000, DEFAULT_TEMPLATES.viewedNotConfirmed),
+    notViewed: clampStr(tpl.notViewed, 3000, DEFAULT_TEMPLATES.notViewed),
+    reminder: clampStr(tpl.reminder, 3000, DEFAULT_TEMPLATES.reminder),
+    thankYou: clampStr(tpl.thankYou, 3000, DEFAULT_TEMPLATES.thankYou)
   };
 
-  db.events.unshift(newEvent);
-  saveLocalDb(db);
-  return newEvent;
-}
+  const sanitized: CondoEvent = {
+    id: sanitizeId(ev.id, 'evt'),
+    title: clampStr(ev.title, 200, 'Aniversário da Lorena') || 'Aniversário da Lorena',
+    date: clampStr(ev.date, 40, '2027-01-09') || '2027-01-09',
+    time: clampStr(ev.time, 40, '17h') || '17h',
+    location: clampStr(ev.location, 300, 'Condomínio PIN Internacional Guarulhos'),
+    address: clampStr(ev.address, 500, DEFAULT_EVENT_ADDRESS),
+    bannerUrl: clampStr(ev.bannerUrl, 700000, 'https://i.ibb.co/8gD4w6WJ/LIMK.png'),
+    logoUrl: clampStr(
+      ev.logoUrl,
+      700000,
+      'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=300&q=80'
+    ),
+    presentationText: clampStr(ev.presentationText, 2000, ''),
+    requireJanitor: Boolean(ev.requireJanitor),
+    maxParticipants: Math.max(1, Math.min(10000, Number(ev.maxParticipants) || 150)),
+    confirmationDeadline: clampStr(ev.confirmationDeadline, 40, ''),
+    waitingListEnabled: ev.waitingListEnabled !== false,
+    status: (['active', 'archived', 'draft'].includes(ev.status) ? ev.status : 'active') as CondoEvent['status'],
+    whatsappTemplates: cleanTemplates,
+    createdAt: clampStr(ev.createdAt, 64, new Date().toISOString()),
+    updatedAt: clampStr(ev.updatedAt, 64, new Date().toISOString())
+  };
 
-export async function updateEvent(id: string, data: Partial<CondoEvent>): Promise<CondoEvent> {
-  const result = await requestApi<CondoEvent>(`${API_BASE}/events/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-    cache: 'no-store'
-  });
-
-  if (result.ok && result.data) {
-    return result.data;
+  if (ev.videoUrl !== undefined && ev.videoUrl !== null) {
+    sanitized.videoUrl = clampStr(ev.videoUrl, 2000, '');
   }
-  if (!result.isFallback && result.error) {
-    throw new Error(result.error);
+  if (ev.shareImageUrl !== undefined && ev.shareImageUrl !== null) {
+    sanitized.shareImageUrl = clampStr(ev.shareImageUrl, 700000, '');
+  }
+  if (ev.shareTitle !== undefined && ev.shareTitle !== null) {
+    sanitized.shareTitle = clampStr(ev.shareTitle, 200, '');
+  }
+  if (ev.shareDescription !== undefined && ev.shareDescription !== null) {
+    sanitized.shareDescription = clampStr(ev.shareDescription, 500, '');
+  }
+  if (Array.isArray(ev.coverHotspots)) {
+    sanitized.coverHotspots = ev.coverHotspots.slice(0, 20);
   }
 
-  const db = getLocalDb();
-  const idx = db.events.findIndex((e: CondoEvent) => e.id === id);
-  if (idx === -1) throw new Error('Evento não encontrado no armazenamento local.');
-  db.events[idx] = { ...db.events[idx], ...data, updatedAt: new Date().toISOString() };
-  saveLocalDb(db);
-  return db.events[idx];
+  return stripUndefined(sanitized);
 }
 
-export async function deleteEvent(id: string): Promise<void> {
-  const result = await requestApi<void>(`${API_BASE}/events/${id}`, { method: 'DELETE', cache: 'no-store' });
-  if (result.ok) return;
-  if (!result.isFallback && result.error) throw new Error(result.error);
+function sanitizeInvitationForFirestore(inv: Invitation): Invitation {
+  const validStatuses = ['not_viewed', 'viewed', 'pending', 'confirmed', 'declined', 'cancelled', 'checked_in'];
+  const validRoles = ['none', 'manager', 'janitor', 'both'];
 
-  const db = getLocalDb();
-  db.events = db.events.filter((e: CondoEvent) => e.id !== id);
-  db.invitations = db.invitations.filter((i: Invitation) => i.eventId !== id);
-  saveLocalDb(db);
+  const sanitized: Invitation = {
+    id: sanitizeId(inv.id, 'inv'),
+    code: sanitizeId(inv.code || generateInvitationCode(), 'CODE').slice(0, 32),
+    eventId: sanitizeId(inv.eventId || INITIAL_EVENT.id, 'evt'),
+    condoName: clampStr(inv.condoName || inv.familyOrGroup || inv.responsibleName || 'Família Convidada', 200),
+    managerName: clampStr(inv.managerName || inv.responsibleName || 'Convidado', 200),
+    whatsapp: clampStr(inv.whatsapp || '', 40),
+    attendeeRole: (validRoles.includes(inv.attendeeRole) ? inv.attendeeRole : 'manager') as Invitation['attendeeRole'],
+    participantCount: Math.max(0, Math.min(50, Number(inv.participantCount) || 0)),
+    status: (validStatuses.includes(inv.status) ? inv.status : 'pending') as Invitation['status'],
+    viewCount: Math.max(0, Math.min(100000, Number(inv.viewCount) || 0)),
+    firstViewedAt: inv.firstViewedAt ? clampStr(inv.firstViewedAt, 64) : null,
+    lastViewedAt: inv.lastViewedAt ? clampStr(inv.lastViewedAt, 64) : null,
+    confirmedAt: inv.confirmedAt ? clampStr(inv.confirmedAt, 64) : null,
+    declinedAt: inv.declinedAt ? clampStr(inv.declinedAt, 64) : null,
+    checkedInAt: inv.checkedInAt ? clampStr(inv.checkedInAt, 64) : null,
+    history: Array.isArray(inv.history) ? inv.history.slice(-150) : [],
+    createdAt: clampStr(inv.createdAt, 64, new Date().toISOString()),
+    updatedAt: clampStr(inv.updatedAt, 64, new Date().toISOString())
+  };
+
+  if (inv.responsibleName !== undefined && inv.responsibleName !== null) {
+    sanitized.responsibleName = clampStr(inv.responsibleName, 200);
+  }
+  if (inv.familyOrGroup !== undefined && inv.familyOrGroup !== null) {
+    sanitized.familyOrGroup = clampStr(inv.familyOrGroup, 200);
+  }
+  if (inv.guestsNames !== undefined && inv.guestsNames !== null) {
+    sanitized.guestsNames = clampStr(inv.guestsNames, 1000);
+  }
+  if (Array.isArray(inv.guestsList)) {
+    sanitized.guestsList = inv.guestsList.slice(0, 50);
+  }
+  if (inv.adultsCount !== undefined && inv.adultsCount !== null) {
+    sanitized.adultsCount = Math.max(0, Math.min(50, Number(inv.adultsCount) || 0));
+  }
+  if (inv.childrenCount !== undefined && inv.childrenCount !== null) {
+    sanitized.childrenCount = Math.max(0, Math.min(50, Number(inv.childrenCount) || 0));
+  }
+  if (inv.specialNeeds !== undefined && inv.specialNeeds !== null) {
+    sanitized.specialNeeds = clampStr(inv.specialNeeds, 1000);
+  }
+  if (inv.checkedInCount !== undefined && inv.checkedInCount !== null) {
+    sanitized.checkedInCount = Math.max(0, Math.min(50, Number(inv.checkedInCount) || 0));
+  }
+  if (inv.checkInCode !== undefined && inv.checkInCode !== null) {
+    sanitized.checkInCode = clampStr(inv.checkInCode, 64);
+  }
+  if (Array.isArray(inv.checkedInGuests)) {
+    sanitized.checkedInGuests = inv.checkedInGuests.slice(0, 50).map((g) => clampStr(g, 200));
+  }
+  if (inv.checkedInBy !== undefined && inv.checkedInBy !== null) {
+    sanitized.checkedInBy = clampStr(inv.checkedInBy, 150);
+  }
+  if (inv.janitorName !== undefined && inv.janitorName !== null) {
+    sanitized.janitorName = clampStr(inv.janitorName, 1000);
+  }
+  if (inv.customShareImageUrl !== undefined && inv.customShareImageUrl !== null) {
+    sanitized.customShareImageUrl = clampStr(inv.customShareImageUrl, 700000);
+  }
+  if (inv.internalNotes !== undefined && inv.internalNotes !== null) {
+    sanitized.internalNotes = clampStr(inv.internalNotes, 2000);
+  }
+
+  return stripUndefined(sanitized);
 }
 
-export async function fetchInvitations(eventId: string): Promise<Invitation[]> {
-  const result = await requestApi<Invitation[]>(`${API_BASE}/events/${eventId}/invitations`, { cache: 'no-store' });
-  if (result.ok && result.data) return result.data;
-  if (!result.isFallback && result.error) throw new Error(result.error);
-
-  const db = getLocalDb();
-  return db.invitations.filter((i: Invitation) => i.eventId === eventId);
+function sanitizeNotificationForFirestore(notif: NotificationItem): NotificationItem {
+  const validTypes = ['confirmed', 'declined', 'viewed', 'check_in', 'limit_reached', 'info'];
+  const sanitized: NotificationItem = {
+    id: sanitizeId(notif.id, 'notif'),
+    eventId: sanitizeId(notif.eventId || INITIAL_EVENT.id, 'evt'),
+    title: clampStr(notif.title, 200, 'Notificação') || 'Notificação',
+    message: clampStr(notif.message, 1000, 'Atualização recebida') || 'Atualização recebida',
+    timestamp: clampStr(notif.timestamp, 64, new Date().toISOString()),
+    type: (validTypes.includes(notif.type) ? notif.type : 'info') as NotificationItem['type'],
+    read: Boolean(notif.read)
+  };
+  if (notif.invitationCode !== undefined && notif.invitationCode !== null) {
+    sanitized.invitationCode = clampStr(notif.invitationCode, 64);
+  }
+  return stripUndefined(sanitized);
 }
 
-export async function checkDuplicate(
-  eventId: string,
-  params: { condoName?: string; managerName?: string; whatsapp?: string; excludeId?: string }
-): Promise<{ hasDuplicate: boolean; duplicates: Invitation[] }> {
-  const result = await requestApi<{ hasDuplicate: boolean; duplicates: Invitation[] }>(
-    `${API_BASE}/events/${eventId}/check-duplicate`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-      cache: 'no-store'
-    }
-  );
-
-  if (result.ok && result.data) return result.data;
-  if (!result.isFallback && result.error) return { hasDuplicate: false, duplicates: [] };
-
-  const db = getLocalDb();
-  const eventInvs = db.invitations.filter((i: Invitation) => i.eventId === eventId && i.id !== params.excludeId);
-  const cleanCondo = (params.condoName || '').trim().toLowerCase();
-  const cleanPhone = (params.whatsapp || '').replace(/\D/g, '');
-
-  const duplicates = eventInvs.filter((i: Invitation) => {
-    if (cleanCondo && i.condoName.trim().toLowerCase() === cleanCondo) return true;
-    if (cleanPhone && i.whatsapp.replace(/\D/g, '') === cleanPhone) return true;
-    return false;
-  });
-
-  return { hasDuplicate: duplicates.length > 0, duplicates };
+async function hashPin(pin: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(pin);
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  // Fallback deterministic hash if WebCrypto unavailable (non-HTTPS localhost edge case)
+  let h = 2166136261;
+  for (let i = 0; i < data.length; i++) {
+    h ^= data[i];
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(64, '0');
 }
 
 function generateInvitationCode(): string {
@@ -335,6 +373,638 @@ function generateInvitationCode(): string {
     code += chars.charAt(Math.floor(Math.random() * chars.length));
   }
   return code;
+}
+
+let seedPromise: Promise<void> | null = null;
+let hasSeededInMemory = false;
+
+export async function ensureSeeded(): Promise<void> {
+  if (hasSeededInMemory) return;
+  if (seedPromise) return seedPromise;
+
+  seedPromise = (async () => {
+    try {
+      const seedDocRef = doc(db, 'settings', 'seed_v1');
+      const seedSnap = await getDoc(seedDocRef);
+      if (seedSnap.exists()) {
+        hasSeededInMemory = true;
+        return;
+      }
+
+      // Check if events collection already has records
+      const existingEvents = await getDocs(query(collection(db, 'events'), limit(1)));
+      const now = new Date().toISOString();
+
+      if (existingEvents.empty) {
+        // First write event so Firestore rules exists(events/eventId) passes for invitations & notifications
+        const cleanEvent = sanitizeEventForFirestore(INITIAL_EVENT);
+        await setDoc(doc(db, 'events', cleanEvent.id), cleanEvent);
+
+        const batch = writeBatch(db);
+        for (const inv of INITIAL_INVITATIONS) {
+          const cleanInv = sanitizeInvitationForFirestore(inv);
+          batch.set(doc(db, 'invitations', cleanInv.id), cleanInv);
+        }
+        for (const notif of INITIAL_NOTIFICATIONS) {
+          const cleanNotif = sanitizeNotificationForFirestore(notif);
+          batch.set(doc(db, 'notifications', cleanNotif.id), cleanNotif);
+        }
+        const defaultPinHash = await hashPin('admin123');
+        batch.set(doc(db, 'settings', 'admin'), {
+          id: 'admin',
+          pinHash: defaultPinHash,
+          updatedAt: now
+        });
+        batch.set(seedDocRef, {
+          id: 'seed_v1',
+          seeded: true,
+          seededAt: now
+        });
+        await batch.commit();
+      } else {
+        // Ensure admin PIN doc and seed sentinel exist
+        const adminRef = doc(db, 'settings', 'admin');
+        const adminSnap = await getDoc(adminRef);
+        const batch = writeBatch(db);
+        if (!adminSnap.exists()) {
+          const defaultPinHash = await hashPin('admin123');
+          batch.set(adminRef, {
+            id: 'admin',
+            pinHash: defaultPinHash,
+            updatedAt: now
+          });
+        }
+        batch.set(seedDocRef, {
+          id: 'seed_v1',
+          seeded: true,
+          seededAt: now
+        });
+        await batch.commit();
+      }
+
+      hasSeededInMemory = true;
+    } catch (err) {
+      seedPromise = null;
+      console.error('[Firebase Seed] Error ensuring initial data:', err);
+    }
+  })();
+
+  return seedPromise;
+}
+
+// -------------------------------------------------------------
+// REAL-TIME SUBSCRIPTIONS WITH AUTO-RECONNECT & DEDUPLICATION
+// -------------------------------------------------------------
+
+export type RealtimeInvitationChange = {
+  type: 'added' | 'modified' | 'removed';
+  invitation: Invitation;
+};
+
+function createReconnectingSubscription(
+  subscribeFn: (scheduleReconnect: () => void, resetRetry: () => void) => Unsubscribe,
+  onConnectionChange?: (connected: boolean) => void
+): () => void {
+  let active = true;
+  let unsub: Unsubscribe | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let retryAttempt = 0;
+
+  const resetRetry = () => {
+    retryAttempt = 0;
+  };
+
+  const scheduleReconnect = () => {
+    if (!active || retryTimer) return;
+    const delay = Math.min(15000, 1000 * Math.pow(2, retryAttempt));
+    retryAttempt = Math.min(retryAttempt + 1, 4);
+    if (onConnectionChange) onConnectionChange(false);
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (active) attach();
+    }, delay);
+  };
+
+  const attach = () => {
+    if (!active) return;
+    if (unsub) {
+      try {
+        unsub();
+      } catch {
+        // ignore cleanup error
+      }
+      unsub = null;
+    }
+    unsub = subscribeFn(scheduleReconnect, resetRetry);
+  };
+
+  const handleOnline = () => {
+    retryAttempt = 0;
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    attach();
+  };
+
+  const handleOffline = () => {
+    if (onConnectionChange) onConnectionChange(false);
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+  }
+
+  attach();
+
+  return () => {
+    active = false;
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    if (unsub) {
+      try {
+        unsub();
+      } catch {
+        // ignore
+      }
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    }
+  };
+}
+
+export function subscribeToEvents(
+  onData: (events: CondoEvent[]) => void,
+  onConnectionChange?: (connected: boolean) => void
+): () => void {
+  let disposed = false;
+  let stopReconnect: () => void = () => {};
+
+  ensureSeeded().finally(() => {
+    if (disposed) return;
+    stopReconnect = createReconnectingSubscription((scheduleReconnect, resetRetry) => {
+      const q = query(collection(db, 'events'), limit(50));
+      return onSnapshot(
+        q,
+        (snapshot: QuerySnapshot<DocumentData>) => {
+          if (disposed) return;
+          resetRetry();
+          const map = new Map<string, CondoEvent>();
+          snapshot.docs.forEach((d) => {
+            const item = d.data() as CondoEvent;
+            if (item && item.id) map.set(item.id, item);
+          });
+          const sorted = Array.from(map.values()).sort(
+            (a, b) =>
+              new Date(b.updatedAt || b.createdAt || 0).getTime() -
+              new Date(a.updatedAt || a.createdAt || 0).getTime()
+          );
+          if (onConnectionChange) onConnectionChange(true);
+          onData(sorted);
+        },
+        (err) => {
+          console.error('[Realtime Events] Listener error, scheduling reconnect:', err);
+          if (onConnectionChange) onConnectionChange(false);
+          scheduleReconnect();
+        }
+      );
+    }, onConnectionChange);
+  });
+
+  return () => {
+    disposed = true;
+    stopReconnect();
+  };
+}
+
+export function subscribeToEventInvitations(
+  eventId: string,
+  onData: (invitations: Invitation[]) => void,
+  onRealtimeChange?: (changes: RealtimeInvitationChange[]) => void,
+  onConnectionChange?: (connected: boolean) => void
+): () => void {
+  let disposed = false;
+  let initialSnapshotHandled = false;
+  const knownUpdatedMap = new Map<string, string>();
+  let retryAttempt = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let unsub: Unsubscribe | null = null;
+
+  const attach = () => {
+    if (disposed || !eventId) return;
+    if (unsub) {
+      try {
+        unsub();
+      } catch {
+        // ignore
+      }
+    }
+
+    const path = 'invitations';
+    const q = query(collection(db, path), where('eventId', '==', eventId), limit(500));
+
+    unsub = onSnapshot(
+      q,
+      (snapshot: QuerySnapshot<DocumentData>) => {
+        if (disposed) return;
+        retryAttempt = 0;
+        if (onConnectionChange) onConnectionChange(true);
+
+        // Deduplicate strictly by id
+        const map = new Map<string, Invitation>();
+        snapshot.docs.forEach((docSnap) => {
+          const item = docSnap.data() as Invitation;
+          if (item && item.id) {
+            map.set(item.id, item);
+          }
+        });
+
+        const sorted = Array.from(map.values()).sort(
+          (a, b) =>
+            new Date(b.createdAt || b.updatedAt || 0).getTime() -
+            new Date(a.createdAt || a.updatedAt || 0).getTime()
+        );
+
+        onData(sorted);
+
+        if (!initialSnapshotHandled) {
+          sorted.forEach((inv) => {
+            knownUpdatedMap.set(inv.id, `${inv.status}:${inv.updatedAt || ''}:${inv.viewCount || 0}`);
+          });
+          initialSnapshotHandled = true;
+          return;
+        }
+
+        if (onRealtimeChange) {
+          const changes: RealtimeInvitationChange[] = [];
+          snapshot.docChanges().forEach((change) => {
+            const inv = change.doc.data() as Invitation;
+            if (!inv || !inv.id) return;
+            const fingerprint = `${inv.status}:${inv.updatedAt || ''}:${inv.viewCount || 0}`;
+            if (change.type === 'removed') {
+              knownUpdatedMap.delete(inv.id);
+              changes.push({ type: 'removed', invitation: inv });
+            } else {
+              const prevFingerprint = knownUpdatedMap.get(inv.id);
+              if (prevFingerprint !== fingerprint) {
+                knownUpdatedMap.set(inv.id, fingerprint);
+                changes.push({ type: change.type, invitation: inv });
+              }
+            }
+          });
+          if (changes.length > 0) {
+            onRealtimeChange(changes);
+          }
+        }
+      },
+      (err) => {
+        console.error('[Realtime Invitations] Listener error:', err);
+        if (onConnectionChange) onConnectionChange(false);
+        if (!disposed && !retryTimer) {
+          const delay = Math.min(15000, 1500 * Math.pow(2, retryAttempt));
+          retryAttempt = Math.min(retryAttempt + 1, 4);
+          retryTimer = setTimeout(() => {
+            retryTimer = null;
+            if (!disposed) attach();
+          }, delay);
+        }
+      }
+    );
+  };
+
+  const handleOnline = () => {
+    retryAttempt = 0;
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    attach();
+  };
+
+  const handleOffline = () => {
+    if (onConnectionChange) onConnectionChange(false);
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+  }
+
+  ensureSeeded().finally(() => {
+    if (!disposed) attach();
+  });
+
+  return () => {
+    disposed = true;
+    if (retryTimer) clearTimeout(retryTimer);
+    if (unsub) {
+      try {
+        unsub();
+      } catch {
+        // ignore
+      }
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    }
+  };
+}
+
+export function subscribeToNotifications(
+  eventId: string,
+  onData: (notifications: NotificationItem[]) => void,
+  onConnectionChange?: (connected: boolean) => void
+): () => void {
+  let disposed = false;
+  let stopReconnect: () => void = () => {};
+
+  ensureSeeded().finally(() => {
+    if (disposed || !eventId) return;
+    stopReconnect = createReconnectingSubscription((scheduleReconnect, resetRetry) => {
+      const q = query(collection(db, 'notifications'), where('eventId', '==', eventId), limit(100));
+      return onSnapshot(
+        q,
+        (snapshot) => {
+          if (disposed) return;
+          resetRetry();
+          if (onConnectionChange) onConnectionChange(true);
+
+          const map = new Map<string, NotificationItem>();
+          snapshot.docs.forEach((docSnap) => {
+            const item = docSnap.data() as NotificationItem;
+            if (item && item.id) map.set(item.id, item);
+          });
+
+          const sorted = Array.from(map.values()).sort(
+            (a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime()
+          );
+          onData(sorted);
+        },
+        (err) => {
+          console.error('[Realtime Notifications] Listener error:', err);
+          if (onConnectionChange) onConnectionChange(false);
+          scheduleReconnect();
+        }
+      );
+    }, onConnectionChange);
+  });
+
+  return () => {
+    disposed = true;
+    stopReconnect();
+  };
+}
+
+export function subscribeToActiveEventPublic(
+  onData: (data: { event: CondoEvent; confirmedParticipants: number; availableSlots: number }) => void
+): () => void {
+  let disposed = false;
+  let unsubEvents: () => void = () => {};
+  let unsubInvs: () => void = () => {};
+  let currentEvent: CondoEvent | null = null;
+  let currentEventId: string | null = null;
+
+  unsubEvents = subscribeToEvents((events) => {
+    if (disposed || events.length === 0) return;
+    const activeEvents = events.filter((e) => e.status === 'active');
+    const chosen = activeEvents[0] || events[0];
+    if (!chosen) return;
+    currentEvent = chosen;
+
+    if (chosen.id !== currentEventId) {
+      currentEventId = chosen.id;
+      unsubInvs();
+      unsubInvs = subscribeToEventInvitations(chosen.id, (invs) => {
+        if (disposed || !currentEvent) return;
+        const confirmedCount = invs
+          .filter((i) => i.status === 'confirmed' || i.status === 'checked_in')
+          .reduce((sum, i) => sum + (i.participantCount || 1), 0);
+        const availableSlots = Math.max(0, (currentEvent.maxParticipants || 150) - confirmedCount);
+        onData({ event: currentEvent, confirmedParticipants: confirmedCount, availableSlots });
+      });
+    } else {
+      // Trigger update when event metadata updates
+      getDocs(query(collection(db, 'invitations'), where('eventId', '==', chosen.id), limit(500)))
+        .then((snap) => {
+          if (disposed || !currentEvent) return;
+          const confirmedCount = snap.docs
+            .map((d) => d.data() as Invitation)
+            .filter((i) => i.status === 'confirmed' || i.status === 'checked_in')
+            .reduce((sum, i) => sum + (i.participantCount || 1), 0);
+          const availableSlots = Math.max(0, (currentEvent.maxParticipants || 150) - confirmedCount);
+          onData({ event: currentEvent, confirmedParticipants: confirmedCount, availableSlots });
+        })
+        .catch(() => {});
+    }
+  });
+
+  return () => {
+    disposed = true;
+    unsubEvents();
+    unsubInvs();
+  };
+}
+
+// -------------------------------------------------------------
+// IMAGE UPLOAD (CLIENT-COMPRESSED DATA URL FOR CROSS-DEVICE SYNC)
+// -------------------------------------------------------------
+
+async function compressImageToDataUrl(dataUrl: string, maxWidth = 1200, quality = 0.82): Promise<string> {
+  if (typeof document === 'undefined' || !dataUrl.startsWith('data:image/')) {
+    return dataUrl;
+  }
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const compressed = canvas.toDataURL('image/jpeg', quality);
+        resolve(compressed.length < dataUrl.length ? compressed : dataUrl);
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+export async function uploadImage(
+  fileOrBase64: File | string,
+  _filename?: string
+): Promise<{ url: string; success: boolean }> {
+  let base64 = '';
+  if (typeof fileOrBase64 === 'string') {
+    base64 = fileOrBase64;
+  } else {
+    base64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = (e) => reject(e);
+      reader.readAsDataURL(fileOrBase64);
+    });
+  }
+
+  const optimized = await compressImageToDataUrl(base64, 1200, 0.82);
+  if (optimized.length > 680000) {
+    const smaller = await compressImageToDataUrl(optimized, 900, 0.7);
+    return { url: smaller, success: true };
+  }
+  return { url: optimized, success: true };
+}
+
+// -------------------------------------------------------------
+// EVENTS CRUD
+// -------------------------------------------------------------
+
+export async function fetchEvents(): Promise<CondoEvent[]> {
+  await ensureSeeded();
+  const path = 'events';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(50)));
+    const events = snap.docs.map((d) => d.data() as CondoEvent);
+    return events.sort(
+      (a, b) =>
+        new Date(b.updatedAt || b.createdAt || 0).getTime() -
+        new Date(a.updatedAt || a.createdAt || 0).getTime()
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function createEvent(data: Partial<CondoEvent>): Promise<CondoEvent> {
+  await ensureSeeded();
+  const now = new Date().toISOString();
+  const id = sanitizeId(data.id || `evt-${Date.now()}`, 'evt');
+
+  const newEvent: CondoEvent = sanitizeEventForFirestore({
+    id,
+    title: data.title || 'Aniversário da Lorena',
+    date: data.date || '2027-01-09',
+    time: data.time || '17h',
+    location: data.location || 'Condomínio PIN Internacional Guarulhos',
+    address: data.address || DEFAULT_EVENT_ADDRESS,
+    bannerUrl: data.bannerUrl || 'https://i.ibb.co/8gD4w6WJ/LIMK.png',
+    videoUrl: data.videoUrl || '/assets/aistudio/lORENA_FINAL_36b5a50c.mp4',
+    logoUrl:
+      data.logoUrl ||
+      'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=300&q=80',
+    presentationText: data.presentationText || '',
+    shareTitle: data.shareTitle || data.title || 'Novo Evento',
+    shareDescription: data.shareDescription || '',
+    requireJanitor: Boolean(data.requireJanitor),
+    maxParticipants: data.maxParticipants || 150,
+    confirmationDeadline: data.confirmationDeadline || '',
+    waitingListEnabled: data.waitingListEnabled !== false,
+    status: data.status || 'active',
+    coverHotspots: data.coverHotspots || INITIAL_EVENT.coverHotspots,
+    whatsappTemplates: data.whatsappTemplates || { ...DEFAULT_TEMPLATES },
+    createdAt: now,
+    updatedAt: now
+  });
+
+  const path = `events/${newEvent.id}`;
+  try {
+    await setDoc(doc(db, 'events', newEvent.id), newEvent);
+    return newEvent;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateEvent(id: string, data: Partial<CondoEvent>): Promise<CondoEvent> {
+  await ensureSeeded();
+  const path = `events/${id}`;
+  try {
+    const ref = doc(db, 'events', id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      throw new Error('Evento não encontrado');
+    }
+    const existing = snap.data() as CondoEvent;
+    const merged = sanitizeEventForFirestore({
+      ...existing,
+      ...data,
+      id: existing.id,
+      createdAt: existing.createdAt,
+      updatedAt: new Date().toISOString()
+    });
+    await setDoc(ref, merged);
+    return merged;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteEvent(id: string): Promise<void> {
+  await ensureSeeded();
+  const path = `events/${id}`;
+  try {
+    await deleteDoc(doc(db, 'events', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// -------------------------------------------------------------
+// INVITATIONS CRUD & PUBLIC RSVP
+// -------------------------------------------------------------
+
+export async function fetchInvitations(eventId: string): Promise<Invitation[]> {
+  await ensureSeeded();
+  const path = 'invitations';
+  try {
+    const q = query(collection(db, path), where('eventId', '==', eventId), limit(500));
+    const snap = await getDocs(q);
+    const map = new Map<string, Invitation>();
+    snap.docs.forEach((d) => {
+      const inv = d.data() as Invitation;
+      if (inv && inv.id) map.set(inv.id, inv);
+    });
+    return Array.from(map.values()).sort(
+      (a, b) =>
+        new Date(b.createdAt || b.updatedAt || 0).getTime() -
+        new Date(a.createdAt || a.updatedAt || 0).getTime()
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function checkDuplicate(
+  eventId: string,
+  params: { condoName?: string; managerName?: string; whatsapp?: string; excludeId?: string }
+): Promise<{ hasDuplicate: boolean; duplicates: Invitation[] }> {
+  const eventInvs = await fetchInvitations(eventId);
+  const cleanCondo = (params.condoName || '').trim().toLowerCase();
+  const cleanPhone = (params.whatsapp || '').replace(/\D/g, '');
+
+  const duplicates = eventInvs.filter((i) => {
+    if (params.excludeId && i.id === params.excludeId) return false;
+    if (cleanCondo && (i.condoName || i.familyOrGroup || '').trim().toLowerCase() === cleanCondo) return true;
+    if (cleanPhone.length >= 8 && i.whatsapp.replace(/\D/g, '') === cleanPhone) return true;
+    return false;
+  });
+
+  return { hasDuplicate: duplicates.length > 0, duplicates };
 }
 
 export async function createInvitation(
@@ -355,26 +1025,20 @@ export async function createInvitation(
     status?: Invitation['status'];
   }
 ): Promise<Invitation> {
-  const result = await requestApi<Invitation>(`${API_BASE}/events/${eventId}/invitations`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-    cache: 'no-store'
-  });
+  await ensureSeeded();
+  const respName = (data.responsibleName || data.managerName || '').trim();
+  const famName = (data.familyOrGroup || data.condoName || respName || 'Família Convidada').trim();
+  const guests = (data.guestsNames || data.janitorName || '').trim();
+  const adults = data.adultsCount !== undefined ? Math.max(1, Number(data.adultsCount) || 1) : 1;
+  const children = data.childrenCount !== undefined ? Math.max(0, Number(data.childrenCount) || 0) : 0;
+  const code = generateInvitationCode();
+  const now = new Date().toISOString();
+  const id = `inv-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
 
-  if (result.ok && result.data) return result.data;
-  if (!result.isFallback && result.error) throw new Error(result.error);
-
-  const db = getLocalDb();
-  const respName = data.responsibleName || data.managerName || '';
-  const famName = data.familyOrGroup || data.condoName || respName;
-  const guests = data.guestsNames || data.janitorName || '';
-  const adults = data.adultsCount !== undefined ? data.adultsCount : 1;
-  const children = data.childrenCount || 0;
-
-  const newInvitation: Invitation = {
-    id: 'inv-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
-    code: generateInvitationCode(),
+  const newInvitation = sanitizeInvitationForFirestore({
+    id,
+    code,
+    checkInCode: `CHK-${code}`,
     eventId,
     responsibleName: respName,
     familyOrGroup: famName,
@@ -385,33 +1049,37 @@ export async function createInvitation(
     condoName: famName,
     managerName: respName,
     janitorName: guests,
-    whatsapp: data.whatsapp,
+    whatsapp: data.whatsapp || '',
     attendeeRole: 'manager',
     participantCount: adults + children,
     status: data.status || 'not_viewed',
     viewCount: 0,
     firstViewedAt: null,
     lastViewedAt: null,
-    confirmedAt: null,
+    confirmedAt: data.status === 'confirmed' ? now : null,
     declinedAt: null,
     checkedInAt: null,
     internalNotes: data.internalNotes,
     customShareImageUrl: data.customShareImageUrl,
     history: [
       {
-        id: 'h-' + Date.now(),
-        timestamp: new Date().toISOString(),
+        id: `h-${Date.now()}`,
+        timestamp: now,
         type: 'created',
         description: 'Convite criado no painel administrativo'
       }
     ],
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  };
+    createdAt: now,
+    updatedAt: now
+  });
 
-  db.invitations.unshift(newInvitation);
-  saveLocalDb(db);
-  return newInvitation;
+  const path = `invitations/${newInvitation.id}`;
+  try {
+    await setDoc(doc(db, 'invitations', newInvitation.id), newInvitation);
+    return newInvitation;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
 }
 
 export async function batchImportInvitations(
@@ -422,6 +1090,7 @@ export async function batchImportInvitations(
     guestsNames?: string;
     adultsCount?: number;
     childrenCount?: number;
+    specialNeeds?: string;
     condoName?: string;
     managerName?: string;
     janitorName?: string;
@@ -429,53 +1098,68 @@ export async function batchImportInvitations(
     internalNotes?: string;
   }>
 ): Promise<{ success: boolean; importedCount: number; invitations: Invitation[] }> {
-  const result = await requestApi<{ success: boolean; importedCount: number; invitations: Invitation[] }>(
-    `${API_BASE}/events/${eventId}/invitations/batch`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items }),
-      cache: 'no-store'
-    }
-  );
+  await ensureSeeded();
+  const now = new Date().toISOString();
+  const imported: Invitation[] = items.map((item, idx) => {
+    const respName = (item.responsibleName || item.managerName || '').trim();
+    const famName = (item.familyOrGroup || item.condoName || respName || 'Família Convidada').trim();
+    const guests = (item.guestsNames || item.janitorName || '').trim();
+    const adults = item.adultsCount !== undefined ? Math.max(1, Number(item.adultsCount) || 1) : 1;
+    const children = item.childrenCount !== undefined ? Math.max(0, Number(item.childrenCount) || 0) : 0;
+    const code = generateInvitationCode();
+    return sanitizeInvitationForFirestore({
+      id: `inv-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`,
+      code,
+      checkInCode: `CHK-${code}`,
+      eventId,
+      responsibleName: respName,
+      familyOrGroup: famName,
+      guestsNames: guests,
+      adultsCount: adults,
+      childrenCount: children,
+      specialNeeds: item.specialNeeds || '',
+      condoName: famName,
+      managerName: respName,
+      janitorName: guests,
+      whatsapp: item.whatsapp || '',
+      attendeeRole: 'manager',
+      participantCount: adults + children,
+      status: 'not_viewed',
+      viewCount: 0,
+      firstViewedAt: null,
+      lastViewedAt: null,
+      confirmedAt: null,
+      declinedAt: null,
+      checkedInAt: null,
+      internalNotes: item.internalNotes || 'Importado em lote',
+      history: [
+        {
+          id: `h-${Date.now()}-${idx}`,
+          timestamp: now,
+          type: 'created',
+          description: 'Convite importado via planilha/texto no painel'
+        }
+      ],
+      createdAt: now,
+      updatedAt: now
+    });
+  });
 
-  if (result.ok && result.data) return result.data;
-  if (!result.isFallback && result.error) throw new Error(result.error);
-
-  const db = getLocalDb();
-  const imported: Invitation[] = items.map((item, idx) => ({
-    id: `inv-${Date.now()}-${idx}`,
-    code: generateInvitationCode(),
-    eventId,
-    condoName: item.condoName,
-    managerName: item.managerName,
-    janitorName: item.janitorName,
-    whatsapp: item.whatsapp,
-    attendeeRole: 'manager',
-    participantCount: 1,
-    status: 'pending',
-    viewCount: 0,
-    firstViewedAt: null,
-    lastViewedAt: null,
-    confirmedAt: null,
-    declinedAt: null,
-    checkedInAt: null,
-    internalNotes: item.internalNotes,
-    history: [
-      {
-        id: `h-${Date.now()}-${idx}`,
-        timestamp: new Date().toISOString(),
-        type: 'created',
-        description: 'Convite importado via planilha'
+  const path = 'invitations';
+  try {
+    // Firestore writeBatch limit is 500 ops
+    for (let i = 0; i < imported.length; i += 400) {
+      const chunk = imported.slice(i, i + 400);
+      const batch = writeBatch(db);
+      for (const inv of chunk) {
+        batch.set(doc(db, 'invitations', inv.id), inv);
       }
-    ],
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  }));
-
-  db.invitations.unshift(...imported);
-  saveLocalDb(db);
-  return { success: true, importedCount: imported.length, invitations: imported };
+      await batch.commit();
+    }
+    return { success: true, importedCount: imported.length, invitations: imported };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
 }
 
 export async function getActiveEventPublic(): Promise<{
@@ -483,26 +1167,36 @@ export async function getActiveEventPublic(): Promise<{
   confirmedParticipants: number;
   availableSlots: number;
 }> {
-  const result = await requestApi<{
-    event: CondoEvent;
-    confirmedParticipants: number;
-    availableSlots: number;
-  }>(`${API_BASE}/events/active/public`, { cache: 'no-store' });
+  await ensureSeeded();
+  const path = 'events';
+  try {
+    const activeQ = query(collection(db, path), where('status', '==', 'active'), limit(10));
+    let snap = await getDocs(activeQ);
+    if (snap.empty) {
+      snap = await getDocs(query(collection(db, path), limit(10)));
+    }
+    const events = snap.docs.map((d) => d.data() as CondoEvent);
+    const sorted = events.sort(
+      (a, b) =>
+        new Date(b.updatedAt || b.createdAt || 0).getTime() -
+        new Date(a.updatedAt || a.createdAt || 0).getTime()
+    );
+    const event = sorted[0];
+    if (!event) throw new Error('Nenhum evento ativo disponível');
 
-  if (result.ok && result.data) return result.data;
-  if (!result.isFallback && result.error) throw new Error(result.error);
+    const invsSnap = await getDocs(
+      query(collection(db, 'invitations'), where('eventId', '==', event.id), limit(500))
+    );
+    const confirmedCount = invsSnap.docs
+      .map((d) => d.data() as Invitation)
+      .filter((i) => i.status === 'confirmed' || i.status === 'checked_in')
+      .reduce((sum, i) => sum + (i.participantCount || 1), 0);
 
-  const db = getLocalDb();
-  const event = db.events.find((e: CondoEvent) => e.status === 'active') || db.events[0];
-  if (!event) throw new Error('Nenhum evento ativo disponível');
-
-  const confirmedCount = db.invitations
-    .filter((i: Invitation) => i.eventId === event.id && i.status === 'confirmed')
-    .reduce((sum: number, i: Invitation) => sum + (i.participantCount || 1), 0);
-
-  const availableSlots = Math.max(0, (event.maxParticipants || 50) - confirmedCount);
-
-  return { event, confirmedParticipants: confirmedCount, availableSlots };
+    const availableSlots = Math.max(0, (event.maxParticipants || 150) - confirmedCount);
+    return { event, confirmedParticipants: confirmedCount, availableSlots };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
 }
 
 export async function registerPublicInvitation(
@@ -523,132 +1217,310 @@ export async function registerPublicInvitation(
     specialNeeds?: string;
   }
 ): Promise<{ success: boolean; invitation: Invitation; event: CondoEvent; isExisting?: boolean }> {
-  const result = await requestApi<{ success: boolean; invitation: Invitation; event: CondoEvent; isExisting?: boolean }>(
-    `${API_BASE}/events/${eventId}/public-register`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-      cache: 'no-store'
+  await ensureSeeded();
+  const path = 'invitations';
+
+  try {
+    const eventSnap = await getDoc(doc(db, 'events', eventId));
+    if (!eventSnap.exists()) {
+      throw new Error('Evento não encontrado.');
     }
-  );
+    const event = eventSnap.data() as CondoEvent;
 
-  if (result.ok && result.data) return result.data;
-  if (!result.isFallback && result.error) throw new Error(result.error);
+    const resp = (data.responsibleName || data.managerName || data.condoName || '').trim();
+    const fam = (data.familyOrGroup || data.condoName || resp || 'Família Convidada').trim();
+    const phone = (data.whatsapp || '').trim();
 
-  const db = getLocalDb();
-  const event = db.events.find((e: CondoEvent) => e.id === eventId) || db.events[0];
-  const resp = data.responsibleName || data.managerName || data.condoName || 'Convidado';
-  const fam = data.familyOrGroup || data.condoName || resp;
-  const adults = data.adultsCount !== undefined ? Math.max(1, Number(data.adultsCount)) : (data.attendeeRole === 'both' ? 2 : 1);
-  const children = data.childrenCount !== undefined ? Math.max(0, Number(data.childrenCount)) : 0;
-  const participantCount = Math.max(1, adults + children);
+    if (!resp) {
+      throw new Error('Nome do responsável é obrigatório.');
+    }
 
-  const newInv: Invitation = {
-    id: 'inv-' + Date.now(),
-    code: generateInvitationCode(),
-    eventId: event.id,
-    responsibleName: resp,
-    familyOrGroup: fam,
-    condoName: fam,
-    managerName: resp,
-    janitorName: data.guestsNames || data.janitorName,
-    guestsNames: data.guestsNames || resp,
-    guestsList: data.guestsList || [],
-    adultsCount: adults,
-    childrenCount: children,
-    participantCount,
-    specialNeeds: data.specialNeeds || '',
-    whatsapp: data.whatsapp,
-    attendeeRole: data.attendeeRole || 'manager',
-    status: 'confirmed',
-    viewCount: 1,
-    firstViewedAt: new Date().toISOString(),
-    lastViewedAt: new Date().toISOString(),
-    confirmedAt: new Date().toISOString(),
-    declinedAt: null,
-    checkedInAt: null,
-    internalNotes: data.internalNotes || 'Inscrição via Link Geral',
-    history: [
-      {
-        id: 'h-' + Date.now(),
-        timestamp: new Date().toISOString(),
+    const adults =
+      data.adultsCount !== undefined
+        ? Math.max(1, Number(data.adultsCount) || 1)
+        : data.attendeeRole === 'both'
+        ? 2
+        : 1;
+    const children = data.childrenCount !== undefined ? Math.max(0, Number(data.childrenCount) || 0) : 0;
+    const participantCount = Math.max(1, adults + children);
+
+    const cleanPhone = (p: string) => p.replace(/\D/g, '');
+    const submittedDigits = cleanPhone(phone);
+    const hasRealPhone = submittedDigits.length >= 8 && submittedDigits !== '5511999999999' && submittedDigits !== '11999999999';
+
+    // Load current invitations in this event to check duplicate & capacity
+    const existingSnap = await getDocs(
+      query(collection(db, 'invitations'), where('eventId', '==', eventId), limit(500))
+    );
+    const eventInvitations = existingSnap.docs.map((d) => d.data() as Invitation);
+
+    const existingInv = eventInvitations.find((inv) => {
+      const sameResp = (inv.responsibleName || inv.managerName || '').trim().toLowerCase() === resp.toLowerCase();
+      const sameFam = (inv.familyOrGroup || inv.condoName || '').trim().toLowerCase() === fam.toLowerCase();
+      const invDigits = cleanPhone(inv.whatsapp || '');
+      const samePhone = hasRealPhone && invDigits.length >= 8 && invDigits.slice(-8) === submittedDigits.slice(-8);
+      return samePhone || (sameResp && sameFam);
+    });
+
+    const currentConfirmedPeople = eventInvitations
+      .filter(
+        (i) =>
+          (i.status === 'confirmed' || i.status === 'checked_in') &&
+          (!existingInv || i.id !== existingInv.id)
+      )
+      .reduce((acc, curr) => acc + (curr.participantCount || 1), 0);
+
+    const maxCapacity = event.maxParticipants || 150;
+    if (currentConfirmedPeople + participantCount > maxCapacity) {
+      throw new Error(
+        `Desculpe, a capacidade máxima da festa (${maxCapacity} pessoas) já foi atingida. Entre em contato com a organização.`
+      );
+    }
+
+    const now = new Date().toISOString();
+    const role = data.attendeeRole || 'manager';
+    const guestsDescription = data.guestsNames ? data.guestsNames.trim() : `${resp}`;
+    const batch = writeBatch(db);
+
+    if (currentConfirmedPeople + participantCount >= Math.floor(maxCapacity * 0.85)) {
+      const totalOcc = currentConfirmedPeople + participantCount;
+      const limitNotif = sanitizeNotificationForFirestore({
+        id: `notif-${Date.now()}-limit`,
+        eventId,
+        title: 'Vagas Próximas do Limite!',
+        message: `Atenção: A festa atingiu ${totalOcc} de ${maxCapacity} vagas (${Math.round(
+          (totalOcc / maxCapacity) * 100
+        )}% de ocupação).`,
+        timestamp: now,
+        type: 'limit_reached',
+        read: false
+      });
+      batch.set(doc(db, 'notifications', limitNotif.id), limitNotif);
+    }
+
+    if (existingInv) {
+      const updatedInv = sanitizeInvitationForFirestore({
+        ...existingInv,
+        responsibleName: resp,
+        familyOrGroup: fam,
+        condoName: fam,
+        managerName: resp,
+        janitorName: guestsDescription,
+        guestsNames: guestsDescription,
+        guestsList: Array.isArray(data.guestsList) ? data.guestsList : existingInv.guestsList,
+        adultsCount: adults,
+        childrenCount: children,
+        participantCount,
+        specialNeeds: data.specialNeeds !== undefined ? data.specialNeeds.trim() : existingInv.specialNeeds || '',
+        whatsapp: phone,
+        attendeeRole: role,
+        checkInCode: existingInv.checkInCode || `CHK-${existingInv.code}`,
+        status: 'confirmed',
+        confirmedAt: now,
+        declinedAt: null,
+        lastViewedAt: now,
+        viewCount: (existingInv.viewCount || 0) + 1,
+        internalNotes: data.internalNotes ? data.internalNotes.trim() : existingInv.internalNotes,
+        history: [
+          ...(Array.isArray(existingInv.history) ? existingInv.history : []),
+          {
+            id: `h-${Date.now()}`,
+            timestamp: now,
+            type: 'confirmed',
+            description: `Presença confirmada/atualizada via link público (${participantCount} pessoa${participantCount > 1 ? 's' : ''})`
+          }
+        ],
+        updatedAt: now
+      });
+
+      const notif = sanitizeNotificationForFirestore({
+        id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
+        eventId,
+        title: 'Confirmação Atualizada (Link Geral)',
+        message: `${fam} (${resp}) atualizou a confirmação (${participantCount} pessoas: ${adults} adultos, ${children} crianças).`,
+        timestamp: now,
         type: 'confirmed',
-        description: `Presença confirmada pelo link geral (${participantCount} participante${participantCount > 1 ? 's' : ''})`
-      }
-    ],
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  };
+        invitationCode: updatedInv.code,
+        read: false
+      });
 
-  db.invitations.unshift(newInv);
+      batch.set(doc(db, 'invitations', updatedInv.id), updatedInv);
+      batch.set(doc(db, 'notifications', notif.id), notif);
+      await batch.commit();
 
-  const notif: NotificationItem = {
-    id: 'notif-' + Date.now(),
-    eventId: event.id,
-    title: 'Nova Inscrição (Formulário Geral)',
-    message: `${fam} (${resp}) confirmou presença (${participantCount} pessoas: ${adults} adultos, ${children} crianças).`,
-    timestamp: new Date().toISOString(),
-    type: 'confirmed',
-    invitationCode: newInv.code,
-    read: false
-  };
-  db.notifications.unshift(notif);
+      return { success: true, invitation: updatedInv, event, isExisting: true };
+    }
 
-  saveLocalDb(db);
-  return { success: true, invitation: newInv, event, isExisting: false };
+    const code = generateInvitationCode();
+    const newInv = sanitizeInvitationForFirestore({
+      id: `inv-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      code,
+      checkInCode: `CHK-${code}`,
+      eventId,
+      responsibleName: resp,
+      familyOrGroup: fam,
+      condoName: fam,
+      managerName: resp,
+      janitorName: guestsDescription,
+      guestsNames: guestsDescription,
+      guestsList: Array.isArray(data.guestsList) ? data.guestsList : [],
+      adultsCount: adults,
+      childrenCount: children,
+      participantCount,
+      specialNeeds: data.specialNeeds ? data.specialNeeds.trim() : '',
+      whatsapp: phone,
+      attendeeRole: role,
+      status: 'confirmed',
+      viewCount: 1,
+      firstViewedAt: now,
+      lastViewedAt: now,
+      confirmedAt: now,
+      declinedAt: null,
+      checkedInAt: null,
+      internalNotes: data.internalNotes || 'Inscrição via Link Geral',
+      history: [
+        {
+          id: `h-${Date.now()}-1`,
+          timestamp: now,
+          type: 'created',
+          description: 'Convite gerado automaticamente via Formulário Geral'
+        },
+        {
+          id: `h-${Date.now()}-2`,
+          timestamp: now,
+          type: 'confirmed',
+          description: `Presença confirmada pelo link geral (${participantCount} participante${participantCount > 1 ? 's' : ''})`
+        }
+      ],
+      createdAt: now,
+      updatedAt: now
+    });
+
+    const notif = sanitizeNotificationForFirestore({
+      id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`,
+      eventId,
+      title: 'Nova Inscrição (Formulário Geral)',
+      message: `${fam} (${resp}) confirmou presença (${participantCount} pessoas: ${adults} adultos, ${children} crianças).`,
+      timestamp: now,
+      type: 'confirmed',
+      invitationCode: newInv.code,
+      read: false
+    });
+
+    batch.set(doc(db, 'invitations', newInv.id), newInv);
+    batch.set(doc(db, 'notifications', notif.id), notif);
+    await batch.commit();
+
+    return { success: true, invitation: newInv, event, isExisting: false };
+  } catch (error) {
+    if (error instanceof Error && (error.message.includes('capacidade máxima') || error.message.includes('obrigatório'))) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
 }
 
 export async function getInvitationByCode(
   code: string
 ): Promise<{ invitation: Invitation; event: CondoEvent }> {
-  const result = await requestApi<{ invitation: Invitation; event: CondoEvent }>(
-    `${API_BASE}/invitations/by-code/${code}`,
-    { cache: 'no-store' }
-  );
+  await ensureSeeded();
+  const cleanCode = code.trim().toUpperCase();
+  const path = 'invitations';
 
-  if (result.ok && result.data) return result.data;
-  if (!result.isFallback && result.error) throw new Error(result.error);
+  try {
+    const q = query(collection(db, path), where('code', '==', cleanCode), limit(1));
+    const snap = await getDocs(q);
 
-  const db = getLocalDb();
-  const inv = db.invitations.find((i: Invitation) => i.code.toUpperCase() === code.toUpperCase() || i.id === code);
+    let inv: Invitation | null = snap.empty ? null : (snap.docs[0].data() as Invitation);
 
-  if (!inv) {
-    // If generic link or not found, fall back to first event
-    const ev = db.events[0];
-    const syntheticInv: Invitation = {
-      id: 'inv-generic',
-      code: 'geral',
-      eventId: ev.id,
-      responsibleName: 'Convidado Especial',
-      familyOrGroup: 'Família Convidada',
-      condoName: 'Família Convidada',
-      managerName: 'Responsável',
-      whatsapp: '',
-      attendeeRole: 'manager',
-      participantCount: 1,
-      adultsCount: 1,
-      childrenCount: 0,
-      status: 'pending',
-      viewCount: 1,
-      firstViewedAt: new Date().toISOString(),
-      lastViewedAt: new Date().toISOString(),
-      confirmedAt: null,
-      declinedAt: null,
-      checkedInAt: null,
-      history: [],
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    };
-    return { invitation: syntheticInv, event: ev };
+    if (!inv) {
+      // Check direct document ID match just in case
+      const byIdSnap = await getDoc(doc(db, path, code.trim()));
+      if (byIdSnap.exists()) {
+        inv = byIdSnap.data() as Invitation;
+      }
+    }
+
+    if (!inv) {
+      const { event } = await getActiveEventPublic();
+      const now = new Date().toISOString();
+      const syntheticInv: Invitation = {
+        id: 'inv-generic',
+        code: 'geral',
+        eventId: event.id,
+        responsibleName: 'Convidado Especial',
+        familyOrGroup: 'Família Convidada',
+        condoName: 'Família Convidada',
+        managerName: 'Responsável',
+        whatsapp: '',
+        attendeeRole: 'manager',
+        participantCount: 1,
+        adultsCount: 1,
+        childrenCount: 0,
+        status: 'pending',
+        viewCount: 1,
+        firstViewedAt: now,
+        lastViewedAt: now,
+        confirmedAt: null,
+        declinedAt: null,
+        checkedInAt: null,
+        history: [],
+        createdAt: now,
+        updatedAt: now
+      };
+      return { invitation: syntheticInv, event };
+    }
+
+    const eventSnap = await getDoc(doc(db, 'events', inv.eventId));
+    const event = eventSnap.exists() ? (eventSnap.data() as CondoEvent) : (await getActiveEventPublic()).event;
+
+    const now = new Date().toISOString();
+    const isFirstView = !inv.firstViewedAt;
+    const wasNotViewed = inv.status === 'not_viewed';
+    const nextViewCount = (inv.viewCount || 0) + 1;
+
+    const updatedInv = sanitizeInvitationForFirestore({
+      ...inv,
+      viewCount: nextViewCount,
+      firstViewedAt: isFirstView ? now : inv.firstViewedAt,
+      lastViewedAt: now,
+      status: wasNotViewed ? 'viewed' : inv.status,
+      history: [
+        ...(Array.isArray(inv.history) ? inv.history : []),
+        {
+          id: `h-${Date.now()}`,
+          timestamp: now,
+          type: 'viewed',
+          description: wasNotViewed
+            ? 'Convite visualizado pela primeira vez pelo destinatário'
+            : `Convite visualizado novamente (${nextViewCount}ª vez)`
+        }
+      ],
+      updatedAt: now
+    });
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'invitations', updatedInv.id), updatedInv);
+
+    if (wasNotViewed) {
+      const notif = sanitizeNotificationForFirestore({
+        id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
+        eventId: updatedInv.eventId,
+        title: 'Convite visualizado',
+        message: `${updatedInv.condoName} (${updatedInv.managerName}) abriu o convite.`,
+        timestamp: now,
+        type: 'viewed',
+        invitationCode: updatedInv.code,
+        read: false
+      });
+      batch.set(doc(db, 'notifications', notif.id), notif);
+    }
+
+    await batch.commit();
+    return { invitation: updatedInv, event };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `${path}/${code}`);
   }
-
-  const ev = db.events.find((e: CondoEvent) => e.id === inv.eventId) || db.events[0];
-  inv.viewCount = (inv.viewCount || 0) + 1;
-  inv.lastViewedAt = new Date().toISOString();
-  saveLocalDb(db);
-
-  return { invitation: inv, event: ev };
 }
 
 export async function submitRsvp(
@@ -669,235 +1541,374 @@ export async function submitRsvp(
     specialNeeds?: string;
   }
 ): Promise<{ success: boolean; invitation: Invitation; event: CondoEvent }> {
-  const result = await requestApi<{ success: boolean; invitation: Invitation; event: CondoEvent }>(
-    `${API_BASE}/invitations/by-code/${code}/rsvp`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-      cache: 'no-store'
+  await ensureSeeded();
+  const cleanCode = code.trim().toUpperCase();
+  const path = 'invitations';
+
+  try {
+    const q = query(collection(db, path), where('code', '==', cleanCode), limit(1));
+    const snap = await getDocs(q);
+
+    let inv: Invitation | null = snap.empty ? null : (snap.docs[0].data() as Invitation);
+    if (!inv) {
+      const byIdSnap = await getDoc(doc(db, path, code.trim()));
+      if (byIdSnap.exists()) inv = byIdSnap.data() as Invitation;
     }
-  );
 
-  if (result.ok && result.data) return result.data;
-  if (!result.isFallback && result.error) throw new Error(result.error);
+    if (!inv) {
+      throw new Error('Convite não encontrado.');
+    }
 
-  const db = getLocalDb();
-  const idx = db.invitations.findIndex((i: Invitation) => i.code.toUpperCase() === code.toUpperCase() || i.id === code);
-  if (idx === -1) throw new Error('Convite não encontrado no armazenamento local');
+    const eventSnap = await getDoc(doc(db, 'events', inv.eventId));
+    const event = eventSnap.exists() ? (eventSnap.data() as CondoEvent) : (await getActiveEventPublic()).event;
+    const now = new Date().toISOString();
+    const isConfirm = data.action === 'confirm';
 
-  const inv = db.invitations[idx];
-  const isConfirm = data.action === 'confirm';
-  const adults = data.adultsCount !== undefined ? Math.max(1, Number(data.adultsCount)) : (inv.adultsCount || 1);
-  const children = data.childrenCount !== undefined ? Math.max(0, Number(data.childrenCount)) : (inv.childrenCount || 0);
-  const participantCount = isConfirm ? Math.max(1, adults + children) : 0;
+    const resp = (data.responsibleName || data.managerName || inv.responsibleName || inv.managerName || '').trim();
+    const fam = (data.familyOrGroup || data.condoName || inv.familyOrGroup || inv.condoName || resp).trim();
 
-  inv.status = isConfirm ? 'confirmed' : 'declined';
-  inv.participantCount = participantCount;
-  inv.adultsCount = adults;
-  inv.childrenCount = children;
-  if (data.responsibleName) {
-    inv.responsibleName = data.responsibleName;
-    inv.managerName = data.responsibleName;
+    const adults =
+      data.adultsCount !== undefined ? Math.max(1, Number(data.adultsCount) || 1) : inv.adultsCount || 1;
+    const children =
+      data.childrenCount !== undefined ? Math.max(0, Number(data.childrenCount) || 0) : inv.childrenCount || 0;
+    const participantCount = isConfirm ? Math.max(1, adults + children) : 0;
+
+    if (isConfirm) {
+      const existingSnap = await getDocs(
+        query(collection(db, 'invitations'), where('eventId', '==', inv.eventId), limit(500))
+      );
+      const currentConfirmedPeople = existingSnap.docs
+        .map((d) => d.data() as Invitation)
+        .filter((i) => (i.status === 'confirmed' || i.status === 'checked_in') && i.id !== inv!.id)
+        .reduce((acc, curr) => acc + (curr.participantCount || 1), 0);
+
+      const maxCapacity = event.maxParticipants || 150;
+      if (currentConfirmedPeople + participantCount > maxCapacity) {
+        throw new Error(`Desculpe, a capacidade máxima da festa (${maxCapacity} pessoas) já foi atingida.`);
+      }
+    }
+
+    const updatedInv = sanitizeInvitationForFirestore({
+      ...inv,
+      responsibleName: resp || inv.responsibleName,
+      managerName: resp || inv.managerName,
+      familyOrGroup: fam || inv.familyOrGroup,
+      condoName: fam || inv.condoName,
+      guestsNames: data.guestsNames !== undefined ? data.guestsNames.trim() : inv.guestsNames,
+      janitorName: data.guestsNames !== undefined ? data.guestsNames.trim() : inv.janitorName,
+      guestsList: Array.isArray(data.guestsList) ? data.guestsList : inv.guestsList,
+      specialNeeds: data.specialNeeds !== undefined ? data.specialNeeds.trim() : inv.specialNeeds,
+      whatsapp: data.whatsapp ? data.whatsapp.trim() : inv.whatsapp,
+      adultsCount: adults,
+      childrenCount: children,
+      participantCount,
+      checkInCode: inv.checkInCode || `CHK-${inv.code}`,
+      status: isConfirm ? 'confirmed' : 'declined',
+      confirmedAt: isConfirm ? now : inv.confirmedAt,
+      declinedAt: isConfirm ? null : now,
+      history: [
+        ...(Array.isArray(inv.history) ? inv.history : []),
+        {
+          id: `h-${Date.now()}`,
+          timestamp: now,
+          type: isConfirm ? 'confirmed' : 'declined',
+          description: isConfirm
+            ? `Presença confirmada: ${participantCount} pessoas (${adults} adultos, ${children} crianças)`
+            : 'Convidado informou que não participará da festa'
+        }
+      ],
+      updatedAt: now
+    });
+
+    const notif = sanitizeNotificationForFirestore({
+      id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
+      eventId: updatedInv.eventId,
+      title: isConfirm ? 'Nova confirmação recebida' : 'Resposta de recusa',
+      message: isConfirm
+        ? `${fam} (${resp}) confirmou presença (${participantCount} pessoas: ${adults} adultos, ${children} crianças).`
+        : `${fam} (${resp}) informou que não poderá comparecer.`,
+      timestamp: now,
+      type: isConfirm ? 'confirmed' : 'declined',
+      invitationCode: updatedInv.code,
+      read: false
+    });
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'invitations', updatedInv.id), updatedInv);
+    batch.set(doc(db, 'notifications', notif.id), notif);
+    await batch.commit();
+
+    return { success: true, invitation: updatedInv, event };
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('capacidade máxima')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, `${path}/${code}`);
   }
-  if (data.familyOrGroup) {
-    inv.familyOrGroup = data.familyOrGroup;
-    inv.condoName = data.familyOrGroup;
-  }
-  if (data.guestsNames) inv.guestsNames = data.guestsNames;
-  if (data.guestsList) inv.guestsList = data.guestsList;
-  if (data.specialNeeds !== undefined) inv.specialNeeds = data.specialNeeds;
-  if (data.whatsapp) inv.whatsapp = data.whatsapp;
-  if (isConfirm) inv.confirmedAt = new Date().toISOString();
-  else inv.declinedAt = new Date().toISOString();
-
-  inv.history.push({
-    id: 'h-' + Date.now(),
-    timestamp: new Date().toISOString(),
-    type: isConfirm ? 'confirmed' : 'declined',
-    description: isConfirm
-      ? `Presença confirmada: ${participantCount} pessoas (${adults} adultos, ${children} crianças)`
-      : 'Presença recusada pelo convidado'
-  });
-
-  const ev = db.events.find((e: CondoEvent) => e.id === inv.eventId) || db.events[0];
-  saveLocalDb(db);
-  return { success: true, invitation: inv, event: ev };
 }
 
 export async function updateInvitation(id: string, data: Partial<Invitation>): Promise<Invitation> {
-  const result = await requestApi<Invitation>(`${API_BASE}/invitations/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-    cache: 'no-store'
-  });
+  await ensureSeeded();
+  const path = `invitations/${id}`;
+  try {
+    const ref = doc(db, 'invitations', id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      throw new Error('Convite não encontrado');
+    }
+    const current = snap.data() as Invitation;
+    const now = new Date().toISOString();
+    const history = Array.isArray(current.history) ? [...current.history] : [];
 
-  if (result.ok && result.data) return result.data;
-  if (!result.isFallback && result.error) throw new Error(result.error);
+    if (data.status && data.status !== current.status) {
+      history.push({
+        id: `h-${Date.now()}`,
+        timestamp: now,
+        type: 'status_changed',
+        description: `Status alterado manualmente pelo administrador para: ${data.status}`
+      });
+    }
+    if (data.internalNotes !== undefined && data.internalNotes !== current.internalNotes) {
+      history.push({
+        id: `h-${Date.now()}-n`,
+        timestamp: now,
+        type: 'note_added',
+        description: 'Observação interna atualizada'
+      });
+    }
 
-  const db = getLocalDb();
-  const idx = db.invitations.findIndex((i: Invitation) => i.id === id);
-  if (idx === -1) throw new Error('Convite não encontrado');
-  db.invitations[idx] = { ...db.invitations[idx], ...data, updatedAt: new Date().toISOString() };
-  saveLocalDb(db);
-  return db.invitations[idx];
+    const merged = sanitizeInvitationForFirestore({
+      ...current,
+      ...data,
+      id: current.id,
+      code: current.code,
+      eventId: current.eventId,
+      createdAt: current.createdAt,
+      history,
+      updatedAt: now
+    });
+
+    await setDoc(ref, merged);
+    return merged;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
 }
 
 export async function toggleCheckin(
   id: string,
   options?: { checkedInCount?: number; undo?: boolean }
 ): Promise<Invitation> {
-  const result = await requestApi<Invitation>(`${API_BASE}/invitations/${id}/checkin`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(options || {}),
-    cache: 'no-store'
-  });
+  await ensureSeeded();
+  const path = `invitations/${id}`;
+  try {
+    const ref = doc(db, 'invitations', id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      throw new Error('Convite não encontrado');
+    }
+    const inv = snap.data() as Invitation;
+    const now = new Date().toISOString();
+    const shouldUndo = options?.undo ?? Boolean(inv.checkedInAt);
 
-  if (result.ok && result.data) return result.data;
-  if (!result.isFallback && result.error) throw new Error(result.error);
+    const updated = sanitizeInvitationForFirestore({
+      ...inv,
+      status: shouldUndo ? 'confirmed' : 'checked_in',
+      checkedInAt: shouldUndo ? null : now,
+      checkedInCount: shouldUndo ? 0 : options?.checkedInCount ?? (inv.participantCount || 1),
+      history: [
+        ...(Array.isArray(inv.history) ? inv.history : []),
+        {
+          id: `h-${Date.now()}`,
+          timestamp: now,
+          type: shouldUndo ? 'checkin_undone' : 'checked_in',
+          description: shouldUndo ? 'Check-in desfeito' : 'Check-in presencial realizado'
+        }
+      ],
+      updatedAt: now
+    });
 
-  const db = getLocalDb();
-  const idx = db.invitations.findIndex((i: Invitation) => i.id === id);
-  if (idx === -1) throw new Error('Convite não encontrado');
-  const inv = db.invitations[idx];
-  inv.checkedInAt = inv.checkedInAt ? null : new Date().toISOString();
-  inv.history.push({
-    id: 'h-' + Date.now(),
-    timestamp: new Date().toISOString(),
-    type: 'checkin',
-    description: inv.checkedInAt ? 'Check-in presencial realizado' : 'Check-in desfeito'
-  });
-  saveLocalDb(db);
-  return inv;
+    await setDoc(ref, updated);
+    return updated;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
 }
 
 export async function logWhatsAppOpened(id: string, templateType: string): Promise<void> {
-  const result = await requestApi<void>(`${API_BASE}/invitations/${id}/log-whatsapp`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ templateType })
-  });
-
-  if (result.ok) return;
-
-  const db = getLocalDb();
-  const idx = db.invitations.findIndex((i: Invitation) => i.id === id);
-  if (idx !== -1) {
-    db.invitations[idx].history.push({
-      id: 'h-' + Date.now(),
-      timestamp: new Date().toISOString(),
-      type: 'whatsapp_opened',
-      description: `Disparo WhatsApp aberto (${templateType})`
+  await ensureSeeded();
+  const path = `invitations/${id}`;
+  try {
+    const ref = doc(db, 'invitations', id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    const inv = snap.data() as Invitation;
+    const now = new Date().toISOString();
+    const updated = sanitizeInvitationForFirestore({
+      ...inv,
+      history: [
+        ...(Array.isArray(inv.history) ? inv.history : []),
+        {
+          id: `h-${Date.now()}`,
+          timestamp: now,
+          type: 'whatsapp_opened',
+          description: `Disparo WhatsApp aberto (${templateType})`
+        }
+      ],
+      updatedAt: now
     });
-    saveLocalDb(db);
+    await setDoc(ref, updated);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
 export async function deleteInvitation(id: string): Promise<void> {
-  const result = await requestApi<void>(`${API_BASE}/invitations/${id}`, { method: 'DELETE', cache: 'no-store' });
-  if (result.ok) return;
-  if (!result.isFallback && result.error) throw new Error(result.error);
-
-  const db = getLocalDb();
-  db.invitations = db.invitations.filter((i: Invitation) => i.id !== id);
-  saveLocalDb(db);
+  await ensureSeeded();
+  const path = `invitations/${id}`;
+  try {
+    await deleteDoc(doc(db, 'invitations', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
 }
 
-export async function fetchNotifications(): Promise<NotificationItem[]> {
-  const result = await requestApi<NotificationItem[]>(`${API_BASE}/notifications`, { cache: 'no-store' });
-  if (result.ok && result.data) return result.data;
-  if (!result.isFallback && result.error) return [];
+// -------------------------------------------------------------
+// NOTIFICATIONS
+// -------------------------------------------------------------
 
-  const db = getLocalDb();
-  return db.notifications || [];
+export async function fetchNotifications(eventId?: string): Promise<NotificationItem[]> {
+  await ensureSeeded();
+  const path = 'notifications';
+  try {
+    let targetEventId = eventId;
+    if (!targetEventId) {
+      const { event } = await getActiveEventPublic();
+      targetEventId = event.id;
+    }
+    const q = query(collection(db, path), where('eventId', '==', targetEventId), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as NotificationItem)
+      .sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
 }
 
 export async function markNotificationRead(id: string): Promise<void> {
-  const result = await requestApi<void>(`${API_BASE}/notifications/${id}/read`, { method: 'POST', cache: 'no-store' });
-  if (result.ok) return;
-
-  const db = getLocalDb();
-  const notif = db.notifications?.find((n: NotificationItem) => n.id === id);
-  if (notif) {
-    notif.read = true;
-    saveLocalDb(db);
+  await ensureSeeded();
+  const path = `notifications/${id}`;
+  try {
+    await updateDoc(doc(db, 'notifications', id), { read: true });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
-export async function markAllNotificationsRead(): Promise<void> {
-  const result = await requestApi<void>(`${API_BASE}/notifications/mark-all-read`, { method: 'POST', cache: 'no-store' });
-  if (result.ok) return;
-
-  const db = getLocalDb();
-  if (db.notifications) {
-    db.notifications.forEach((n: NotificationItem) => { n.read = true; });
-    saveLocalDb(db);
+export async function markAllNotificationsRead(eventId?: string): Promise<void> {
+  await ensureSeeded();
+  const path = 'notifications';
+  try {
+    const notifs = await fetchNotifications(eventId);
+    const unread = notifs.filter((n) => !n.read);
+    if (unread.length === 0) return;
+    const batch = writeBatch(db);
+    unread.forEach((n) => {
+      batch.update(doc(db, 'notifications', n.id), { read: true });
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
-export async function clearAllNotifications(): Promise<void> {
-  const result = await requestApi<void>(`${API_BASE}/notifications/clear`, { method: 'POST', cache: 'no-store' });
-  if (result.ok) return;
-
-  const db = getLocalDb();
-  db.notifications = [];
-  saveLocalDb(db);
+export async function clearAllNotifications(eventId?: string): Promise<void> {
+  await ensureSeeded();
+  const path = 'notifications';
+  try {
+    const notifs = await fetchNotifications(eventId);
+    if (notifs.length === 0) return;
+    const batch = writeBatch(db);
+    notifs.forEach((n) => {
+      batch.delete(doc(db, 'notifications', n.id));
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
 }
+
+// -------------------------------------------------------------
+// ADMIN PIN AUTH (HASHED IN FIRESTORE)
+// -------------------------------------------------------------
 
 export async function loginAdmin(pin: string): Promise<{ success: boolean; token: string }> {
-  const result = await requestApi<{ success: boolean; token: string }>(`${API_BASE}/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ pin }),
-    cache: 'no-store'
-  });
+  await ensureSeeded();
+  const path = 'settings/admin';
+  try {
+    const adminRef = doc(db, 'settings', 'admin');
+    const adminSnap = await getDoc(adminRef);
+    const enteredHash = await hashPin(pin.trim());
 
-  if (result.ok && result.data) return result.data;
-  if (!result.isFallback && result.error) {
-    throw new Error(result.error || 'Senha incorreta');
+    if (!adminSnap.exists()) {
+      const defaultHash = await hashPin('admin123');
+      await setDoc(adminRef, {
+        id: 'admin',
+        pinHash: defaultHash,
+        updatedAt: new Date().toISOString()
+      });
+      if (enteredHash === defaultHash) {
+        return { success: true, token: `admin-fb-token-${Date.now()}` };
+      }
+      throw new Error('Senha ou PIN incorreto');
+    }
+
+    const storedHash = adminSnap.data()?.pinHash;
+    if (enteredHash === storedHash) {
+      return { success: true, token: `admin-fb-token-${Date.now()}` };
+    }
+    throw new Error('Senha ou PIN incorreto');
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('incorreto')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.GET, path);
   }
-
-  // Local fallback auth
-  const db = getLocalDb();
-  if (pin === (db.adminPin || 'admin123') || pin === 'admin123') {
-    return {
-      success: true,
-      token: 'admin-local-token-' + Date.now()
-    };
-  }
-
-  throw new Error('Senha ou PIN incorreto');
 }
 
 export async function changeAdminPassword(
   currentPin: string,
   newPin: string
 ): Promise<{ success: boolean; message: string }> {
-  const result = await requestApi<{ success: boolean; message: string }>(`${API_BASE}/auth/change-password`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ currentPin, newPin }),
-    cache: 'no-store'
-  });
+  await ensureSeeded();
+  const path = 'settings/admin';
+  try {
+    if (!newPin || newPin.trim().length < 4) {
+      throw new Error('Nova senha deve ter pelo menos 4 caracteres');
+    }
+    const adminRef = doc(db, 'settings', 'admin');
+    const adminSnap = await getDoc(adminRef);
+    const currentHash = await hashPin(currentPin.trim());
+    const storedHash = adminSnap.exists() ? adminSnap.data()?.pinHash : await hashPin('admin123');
 
-  if (result.ok && result.data) return result.data;
-  if (!result.isFallback && result.error) {
-    throw new Error(result.error || 'Falha ao alterar senha');
-  }
+    if (currentHash !== storedHash) {
+      throw new Error('Senha atual inválida');
+    }
 
-  const db = getLocalDb();
-  if (currentPin !== (db.adminPin || 'admin123')) {
-    throw new Error('Senha atual inválida');
+    const nextHash = await hashPin(newPin.trim());
+    await setDoc(adminRef, {
+      id: 'admin',
+      pinHash: nextHash,
+      updatedAt: new Date().toISOString()
+    });
+    return { success: true, message: 'Senha alterada e sincronizada com sucesso!' };
+  } catch (error) {
+    if (error instanceof Error && (error.message.includes('inválida') || error.message.includes('caracteres'))) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
-  if (!newPin || newPin.length < 4) {
-    throw new Error('Nova senha deve ter pelo menos 4 caracteres');
-  }
-
-  db.adminPin = newPin;
-  saveLocalDb(db);
-  return { success: true, message: 'Senha alterada com sucesso no armazenamento local!' };
 }
 
 // -------------------------------------------------------------
@@ -929,23 +1940,13 @@ export interface CheckInVerifyResponse {
 }
 
 export async function verifyCheckInCode(code: string): Promise<CheckInVerifyResponse> {
-  const result = await requestApi<CheckInVerifyResponse>(`${API_BASE}/checkin/verify`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code }),
-    cache: 'no-store'
-  });
-
-  if (result.ok && result.data) return result.data;
-  if (!result.isFallback && result.error) {
-    throw new Error(result.error);
-  }
-
-  // Fallback in local DB
-  const db = getLocalDb();
+  await ensureSeeded();
+  const { event } = await getActiveEventPublic();
+  const allInvs = await fetchInvitations(event.id);
   const clean = code.trim().toUpperCase().replace(/^#/, '').replace(/^CHK-/, '');
-  const inv = db.invitations.find(
-    (i: Invitation) =>
+
+  const inv = allInvs.find(
+    (i) =>
       i.code.toUpperCase() === clean ||
       i.id === clean ||
       (i.checkInCode && i.checkInCode.toUpperCase().includes(clean))
@@ -959,15 +1960,17 @@ export async function verifyCheckInCode(code: string): Promise<CheckInVerifyResp
   const isAlreadyCheckedIn = inv.status === 'checked_in';
   const resp = inv.responsibleName || inv.managerName || 'Responsável';
 
-  const attendees: CheckInAttendeeItem[] = [{
-    id: 'resp',
-    name: resp,
-    isResponsible: true,
-    checkedIn: true
-  }];
+  const attendees: CheckInAttendeeItem[] = [
+    {
+      id: 'resp',
+      name: resp,
+      isResponsible: true,
+      checkedIn: true
+    }
+  ];
 
   if (Array.isArray(inv.guestsList)) {
-    inv.guestsList.forEach((g: any, idx: number) => {
+    inv.guestsList.forEach((g, idx) => {
       if (g.name) {
         attendees.push({
           id: g.id || `g-${idx}`,
@@ -983,7 +1986,7 @@ export async function verifyCheckInCode(code: string): Promise<CheckInVerifyResp
   return {
     success: true,
     invitation: inv,
-    event: db.events[0],
+    event,
     isConfirmed,
     isDeclined: inv.status === 'declined',
     isAlreadyCheckedIn,
@@ -991,7 +1994,11 @@ export async function verifyCheckInCode(code: string): Promise<CheckInVerifyResp
     checkedInCount: inv.checkedInCount,
     checkedInGuests: inv.checkedInGuests || [],
     attendees,
-    warning: isAlreadyCheckedIn ? `Atenção: Este convite já foi registrado às ${inv.checkedInAt ? new Date(inv.checkedInAt).toLocaleTimeString() : ''}.` : null
+    warning: isAlreadyCheckedIn
+      ? `Atenção: Este convite já foi registrado às ${
+          inv.checkedInAt ? new Date(inv.checkedInAt).toLocaleTimeString() : ''
+        }.`
+      : null
   };
 }
 
@@ -1002,97 +2009,121 @@ export async function confirmGuestCheckIn(data: {
   staffName?: string;
   force?: boolean;
 }): Promise<{ success: boolean; invitation: Invitation; message: string }> {
-  const result = await requestApi<{ success: boolean; invitation: Invitation; message: string }>(
-    `${API_BASE}/checkin/confirm`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-      cache: 'no-store'
+  await ensureSeeded();
+  const path = `invitations/${data.invitationId}`;
+  try {
+    const ref = doc(db, 'invitations', data.invitationId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      throw new Error('Convite não encontrado');
     }
-  );
 
-  if (result.ok && result.data) return result.data;
-  if (!result.isFallback && result.error) {
-    throw new Error(result.error);
+    const inv = snap.data() as Invitation;
+    const now = new Date().toISOString();
+    const guests = data.checkedInGuests || [];
+    const count = data.checkedInCount || (guests.length > 0 ? guests.length : inv.participantCount || 1);
+
+    const updated = sanitizeInvitationForFirestore({
+      ...inv,
+      status: 'checked_in',
+      checkedInAt: now,
+      checkedInCount: count,
+      checkedInGuests: guests,
+      checkedInBy: data.staffName || 'Recepção',
+      history: [
+        ...(Array.isArray(inv.history) ? inv.history : []),
+        {
+          id: `h-${Date.now()}`,
+          timestamp: now,
+          type: 'checked_in',
+          description: `Check-in realizado (${count} pessoa${count > 1 ? 's' : ''}) por ${data.staffName || 'Recepção'}`
+        }
+      ],
+      updatedAt: now
+    });
+
+    const notif = sanitizeNotificationForFirestore({
+      id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`,
+      eventId: updated.eventId,
+      title: 'Check-in Realizado',
+      message: `${updated.responsibleName || updated.managerName} deu entrada na festa (${count} pessoa${count > 1 ? 's' : ''}).`,
+      timestamp: now,
+      type: 'check_in',
+      invitationCode: updated.code,
+      read: false
+    });
+
+    const batch = writeBatch(db);
+    batch.set(ref, updated);
+    batch.set(doc(db, 'notifications', notif.id), notif);
+    await batch.commit();
+
+    return {
+      success: true,
+      invitation: updated,
+      message: `Entrada de ${updated.responsibleName || updated.managerName} registrada!`
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
-
-  // Fallback in local DB
-  const db = getLocalDb();
-  const idx = db.invitations.findIndex((i: Invitation) => i.id === data.invitationId || i.code === data.invitationId);
-  if (idx === -1) throw new Error('Convite não encontrado');
-
-  const inv = db.invitations[idx];
-  const now = new Date().toISOString();
-  const guests = data.checkedInGuests || [];
-  const count = data.checkedInCount || (guests.length > 0 ? guests.length : (inv.participantCount || 1));
-
-  inv.status = 'checked_in';
-  inv.checkedInAt = now;
-  inv.checkedInCount = count;
-  inv.checkedInGuests = guests;
-  inv.checkedInBy = data.staffName || 'Recepção';
-  saveLocalDb(db);
-
-  return {
-    success: true,
-    invitation: inv,
-    message: `Entrada de ${inv.responsibleName || inv.managerName} registrada!`
-  };
 }
 
 export async function undoGuestCheckIn(
   invitationId: string,
   staffName?: string
 ): Promise<{ success: boolean; invitation: Invitation; message: string }> {
-  const result = await requestApi<{ success: boolean; invitation: Invitation; message: string }>(
-    `${API_BASE}/checkin/undo`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ invitationId, staffName }),
-      cache: 'no-store'
+  await ensureSeeded();
+  const path = `invitations/${invitationId}`;
+  try {
+    const ref = doc(db, 'invitations', invitationId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      throw new Error('Convite não encontrado');
     }
-  );
 
-  if (result.ok && result.data) return result.data;
-  if (!result.isFallback && result.error) {
-    throw new Error(result.error);
+    const inv = snap.data() as Invitation;
+    const now = new Date().toISOString();
+
+    const updated = sanitizeInvitationForFirestore({
+      ...inv,
+      status: 'confirmed',
+      checkedInAt: null,
+      checkedInCount: 0,
+      checkedInGuests: [],
+      checkedInBy: '',
+      history: [
+        ...(Array.isArray(inv.history) ? inv.history : []),
+        {
+          id: `h-${Date.now()}`,
+          timestamp: now,
+          type: 'checkin_undone',
+          description: `Check-in desfeito por ${staffName || 'Recepção'}`
+        }
+      ],
+      updatedAt: now
+    });
+
+    await setDoc(ref, updated);
+    return {
+      success: true,
+      invitation: updated,
+      message: 'Check-in desfeito com sucesso.'
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
-
-  const db = getLocalDb();
-  const idx = db.invitations.findIndex((i: Invitation) => i.id === invitationId || i.code === invitationId);
-  if (idx === -1) throw new Error('Convite não encontrado');
-
-  const inv = db.invitations[idx];
-  inv.status = 'confirmed';
-  inv.checkedInAt = null;
-  inv.checkedInCount = 0;
-  inv.checkedInGuests = [];
-  inv.checkedInBy = undefined;
-  saveLocalDb(db);
-
-  return {
-    success: true,
-    invitation: inv,
-    message: 'Check-in desfeito com sucesso.'
-  };
 }
 
-export async function searchCheckInGuests(query: string, eventId?: string): Promise<Invitation[]> {
-  const params = new URLSearchParams();
-  if (query) params.set('q', query);
-  if (eventId) params.set('eventId', eventId);
-
-  const result = await requestApi<Invitation[]>(`${API_BASE}/checkin/search?${params.toString()}`, {
-    cache: 'no-store'
-  });
-
-  if (result.ok && Array.isArray(result.data)) return result.data;
-
-  const db = getLocalDb();
-  const q = query.toLowerCase().trim();
-  return db.invitations.filter((i: Invitation) => {
+export async function searchCheckInGuests(searchQuery: string, eventId?: string): Promise<Invitation[]> {
+  await ensureSeeded();
+  let targetEventId = eventId;
+  if (!targetEventId) {
+    const { event } = await getActiveEventPublic();
+    targetEventId = event.id;
+  }
+  const all = await fetchInvitations(targetEventId);
+  const q = searchQuery.toLowerCase().trim();
+  return all.filter((i) => {
     if (i.status !== 'confirmed' && i.status !== 'checked_in') return false;
     if (!q) return true;
     const resp = (i.responsibleName || i.managerName || '').toLowerCase();
