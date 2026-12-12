@@ -281,9 +281,11 @@ function sanitizeInvitationForFirestore(inv: Invitation): Invitation {
     confirmedAt: inv.confirmedAt ? clampStr(inv.confirmedAt, 64) : null,
     declinedAt: inv.declinedAt ? clampStr(inv.declinedAt, 64) : null,
     checkedInAt: inv.checkedInAt ? clampStr(inv.checkedInAt, 64) : null,
-    history: Array.isArray(inv.history) ? inv.history.slice(-150) : [],
-    createdAt: clampStr(inv.createdAt, 64, new Date().toISOString()),
-    updatedAt: clampStr(inv.updatedAt, 64, new Date().toISOString())
+    history: Array.isArray(inv.history)
+      ? inv.history.filter((h) => h && typeof h === 'object' && !Array.isArray(h)).slice(-150)
+      : [],
+    createdAt: clampStr(inv.createdAt, 64, new Date().toISOString()) || new Date().toISOString(),
+    updatedAt: clampStr(inv.updatedAt, 64, new Date().toISOString()) || new Date().toISOString()
   };
 
   if (inv.responsibleName !== undefined && inv.responsibleName !== null) {
@@ -296,7 +298,9 @@ function sanitizeInvitationForFirestore(inv: Invitation): Invitation {
     sanitized.guestsNames = clampStr(inv.guestsNames, 1000);
   }
   if (Array.isArray(inv.guestsList)) {
-    sanitized.guestsList = inv.guestsList.slice(0, 50);
+    sanitized.guestsList = inv.guestsList
+      .filter((g) => g && typeof g === 'object' && !Array.isArray(g))
+      .slice(0, 50);
   }
   if (inv.adultsCount !== undefined && inv.adultsCount !== null) {
     sanitized.adultsCount = Math.max(0, Math.min(50, Number(inv.adultsCount) || 0));
@@ -378,54 +382,201 @@ function generateInvitationCode(): string {
 let seedPromise: Promise<void> | null = null;
 let hasSeededInMemory = false;
 
+function extractInvitationCandidatesFromJson(parsed: unknown, out: Invitation[]): void {
+  if (!parsed || typeof parsed !== 'object') return;
+  if (Array.isArray(parsed)) {
+    for (const item of parsed) {
+      extractInvitationCandidatesFromJson(item, out);
+    }
+    return;
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (Array.isArray(obj.invitations)) {
+    for (const item of obj.invitations) {
+      extractInvitationCandidatesFromJson(item, out);
+    }
+  }
+  if (
+    typeof obj.code === 'string' &&
+    obj.code.trim().length >= 2 &&
+    typeof obj.status === 'string' &&
+    (typeof obj.responsibleName === 'string' ||
+      typeof obj.managerName === 'string' ||
+      typeof obj.condoName === 'string' ||
+      typeof obj.familyOrGroup === 'string')
+  ) {
+    out.push(obj as unknown as Invitation);
+  }
+}
+
+async function migrateLegacyInvitationsToFirestore(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  try {
+    const candidates: Invitation[] = [];
+
+    // 1. Scan browser localStorage for any pre-Firebase saved invitations
+    try {
+      for (let i = 0; i < window.localStorage.length; i++) {
+        const key = window.localStorage.key(i);
+        if (!key || key.startsWith('firebase:') || key === 'admin_session_token' || key === 'checkin_staff_auth') {
+          continue;
+        }
+        const raw = window.localStorage.getItem(key);
+        if (!raw || (!raw.startsWith('{') && !raw.startsWith('['))) continue;
+        try {
+          const parsed = JSON.parse(raw);
+          extractInvitationCandidatesFromJson(parsed, candidates);
+        } catch {
+          // ignore non-JSON
+        }
+      }
+    } catch {
+      // ignore localStorage access restrictions
+    }
+
+    // 2. Check legacy Express /api endpoint if running alongside server.ts (skipped cleanly on static hosts like Netlify)
+    try {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 1500) : null;
+      const evRes = await fetch('/api/events', {
+        signal: controller?.signal,
+        headers: { Accept: 'application/json' }
+      });
+      if (timer) clearTimeout(timer);
+      const ct = evRes.headers.get('content-type') || '';
+      if (evRes.ok && ct.includes('application/json')) {
+        const serverEvents = await evRes.json();
+        if (Array.isArray(serverEvents)) {
+          for (const srvEv of serverEvents) {
+            if (!srvEv?.id) continue;
+            try {
+              const invRes = await fetch(`/api/events/${encodeURIComponent(srvEv.id)}/invitations`, {
+                headers: { Accept: 'application/json' }
+              });
+              const invCt = invRes.headers.get('content-type') || '';
+              if (invRes.ok && invCt.includes('application/json')) {
+                const srvInvs = await invRes.json();
+                extractInvitationCandidatesFromJson(srvInvs, candidates);
+              }
+            } catch {
+              // ignore single event fetch error
+            }
+          }
+        }
+      }
+    } catch {
+      // ignore when no Express backend is present (e.g. Netlify static hosting)
+    }
+
+    if (candidates.length === 0) return;
+
+    const [evSnap, invSnap] = await Promise.all([
+      getDocs(query(collection(db, 'events'), limit(50))),
+      getDocs(query(collection(db, 'invitations'), limit(500)))
+    ]);
+
+    const validEventIds = new Set(evSnap.docs.map((d) => d.id));
+    const fallbackEventId = validEventIds.has(INITIAL_EVENT.id)
+      ? INITIAL_EVENT.id
+      : evSnap.docs[0]?.id || INITIAL_EVENT.id;
+
+    const existingIds = new Set<string>();
+    const existingCodes = new Set<string>();
+    invSnap.docs.forEach((d) => {
+      const data = d.data() as Invitation;
+      if (data?.id) existingIds.add(data.id);
+      if (data?.code) existingCodes.add(data.code.trim().toUpperCase());
+    });
+
+    const toInsert: Invitation[] = [];
+    const seenNewCodes = new Set<string>();
+    for (const rawInv of candidates) {
+      const cleanCode = (rawInv.code || '').trim().toUpperCase();
+      const targetEventId =
+        rawInv.eventId && validEventIds.has(rawInv.eventId) ? rawInv.eventId : fallbackEventId;
+      const cleanInv = sanitizeInvitationForFirestore({
+        ...rawInv,
+        eventId: targetEventId
+      });
+      if (
+        existingIds.has(cleanInv.id) ||
+        (cleanCode && (existingCodes.has(cleanCode) || seenNewCodes.has(cleanCode)))
+      ) {
+        continue;
+      }
+      if (!validEventIds.has(cleanInv.eventId)) continue;
+      existingIds.add(cleanInv.id);
+      if (cleanCode) seenNewCodes.add(cleanCode);
+      toInsert.push(cleanInv);
+    }
+
+    if (toInsert.length > 0) {
+      for (let i = 0; i < toInsert.length; i += 400) {
+        const chunk = toInsert.slice(i, i + 400);
+        const batch = writeBatch(db);
+        for (const inv of chunk) {
+          batch.set(doc(db, 'invitations', inv.id), inv);
+        }
+        await batch.commit();
+      }
+    }
+  } catch (err) {
+    console.warn('[Firebase Migration] Legacy migration warning:', err);
+  }
+}
+
 export async function ensureSeeded(): Promise<void> {
   if (hasSeededInMemory) return;
   if (seedPromise) return seedPromise;
 
   seedPromise = (async () => {
     try {
-      const seedDocRef = doc(db, 'settings', 'seed_v1');
-      const seedSnap = await getDoc(seedDocRef);
-      if (seedSnap.exists()) {
-        hasSeededInMemory = true;
-        return;
-      }
-
-      // Check if events collection already has records
-      const existingEvents = await getDocs(query(collection(db, 'events'), limit(1)));
+      const seedV3Ref = doc(db, 'settings', 'seed_v3');
+      const seedV3Snap = await getDoc(seedV3Ref);
       const now = new Date().toISOString();
 
-      if (existingEvents.empty) {
-        // First write event so Firestore rules exists(events/eventId) passes for invitations & notifications
-        const cleanEvent = sanitizeEventForFirestore(INITIAL_EVENT);
-        await setDoc(doc(db, 'events', cleanEvent.id), cleanEvent);
+      if (!seedV3Snap.exists()) {
+        // 1. Ensure primary event exists first so exists(events/eventId) passes in Firestore rules
+        const defaultEvtSnap = await getDoc(doc(db, 'events', INITIAL_EVENT.id));
+        if (!defaultEvtSnap.exists()) {
+          const cleanEvent = sanitizeEventForFirestore(INITIAL_EVENT);
+          await setDoc(doc(db, 'events', cleanEvent.id), cleanEvent);
+        }
 
-        const batch = writeBatch(db);
-        for (const inv of INITIAL_INVITATIONS) {
-          const cleanInv = sanitizeInvitationForFirestore(inv);
-          batch.set(doc(db, 'invitations', cleanInv.id), cleanInv);
-        }
-        for (const notif of INITIAL_NOTIFICATIONS) {
-          const cleanNotif = sanitizeNotificationForFirestore(notif);
-          batch.set(doc(db, 'notifications', cleanNotif.id), cleanNotif);
-        }
-        const defaultPinHash = await hashPin('admin123');
-        batch.set(doc(db, 'settings', 'admin'), {
-          id: 'admin',
-          pinHash: defaultPinHash,
-          updatedAt: now
-        });
-        batch.set(seedDocRef, {
-          id: 'seed_v1',
-          seeded: true,
-          seededAt: now
-        });
-        await batch.commit();
-      } else {
-        // Ensure admin PIN doc and seed sentinel exist
+        // 2. Ensure initial invitations (e.g. TQLBX2 from database.json) are present if not already in Firestore
+        const existingInvsSnap = await getDocs(query(collection(db, 'invitations'), limit(500)));
+        const existingIds = new Set(existingInvsSnap.docs.map((d) => d.id));
+        const existingCodes = new Set(
+          existingInvsSnap.docs
+            .map((d) => (d.data() as Invitation)?.code?.trim().toUpperCase())
+            .filter(Boolean)
+        );
+
+        const existingNotifsSnap = await getDocs(query(collection(db, 'notifications'), limit(200)));
+        const existingNotifIds = new Set(existingNotifsSnap.docs.map((d) => d.id));
+
         const adminRef = doc(db, 'settings', 'admin');
         const adminSnap = await getDoc(adminRef);
+
         const batch = writeBatch(db);
+        let hasBatchOps = false;
+
+        for (const inv of INITIAL_INVITATIONS) {
+          const cleanInv = sanitizeInvitationForFirestore(inv);
+          if (!existingIds.has(cleanInv.id) && !existingCodes.has(cleanInv.code.toUpperCase())) {
+            batch.set(doc(db, 'invitations', cleanInv.id), cleanInv);
+            hasBatchOps = true;
+          }
+        }
+
+        for (const notif of INITIAL_NOTIFICATIONS) {
+          const cleanNotif = sanitizeNotificationForFirestore(notif);
+          if (!existingNotifIds.has(cleanNotif.id)) {
+            batch.set(doc(db, 'notifications', cleanNotif.id), cleanNotif);
+            hasBatchOps = true;
+          }
+        }
+
         if (!adminSnap.exists()) {
           const defaultPinHash = await hashPin('admin123');
           batch.set(adminRef, {
@@ -433,14 +584,30 @@ export async function ensureSeeded(): Promise<void> {
             pinHash: defaultPinHash,
             updatedAt: now
           });
+          hasBatchOps = true;
         }
-        batch.set(seedDocRef, {
-          id: 'seed_v1',
-          seeded: true,
-          seededAt: now
-        });
-        await batch.commit();
+
+        if (hasBatchOps) {
+          await batch.commit();
+        }
+
+        // Write sentinel individually so a concurrent race doesn't roll back data writes
+        try {
+          const recheck = await getDoc(seedV3Ref);
+          if (!recheck.exists()) {
+            await setDoc(seedV3Ref, {
+              id: 'seed_v3',
+              seeded: true,
+              seededAt: now
+            });
+          }
+        } catch {
+          // Ignore concurrent sentinel creation
+        }
       }
+
+      // 3. Migrate any legacy localStorage or server /api confirmations not yet in Firestore
+      await migrateLegacyInvitationsToFirestore();
 
       hasSeededInMemory = true;
     } catch (err) {
